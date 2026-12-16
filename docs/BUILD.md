@@ -112,6 +112,9 @@ The first start opens a setup window. For the map provider, choose either:
 - **OpenFreeMap**: no account or key
 - **MapTiler**: free key from <https://cloud.maptiler.com>, pasted into the app
 
+An empty key box contains a `?`. Delete it before pasting: a key saved as
+`?yourkey` is rejected with HTTP 403 and the map stays black.
+
 Keys are stored in `~/wx/box-home/.local/share/Supercell Wx/settings.json`, which
 is outside this repository. Never commit a key.
 
@@ -134,9 +137,18 @@ added together, sampled every 5 seconds.
 | Source with submodules, before building | 7.2 GB |
 | Qt in the box | 2.0 GB |
 
-Running app: not measured yet.
+Running app, four map panels, the first minutes after the basemap loaded, sampled
+every 5 seconds:
+
+| | Average | Peak |
+| --- | --- | --- |
+| RAM | 1.0 GB | 1.2 GB |
+| CPU (100% = one of 8 threads) | about 27% | 195% |
+
+This is a short sample, not a long-session measurement.
 
 ## Status
 
-- Level II live data: not confirmed on screen yet.
+- KEVX: confirmed on screen 2026-12-15.
+- KTLH: pending. The radar was down that day (NWS notice, no repair estimate).
 - Spotter Network placefile: pending, no feed yet.
