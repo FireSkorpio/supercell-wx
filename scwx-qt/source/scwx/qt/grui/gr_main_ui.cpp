@@ -1,5 +1,7 @@
 #include <scwx/qt/grui/gr_main_ui.hpp>
 #include <scwx/qt/config/radar_site.hpp>
+#include <scwx/qt/grui/gr_chaser_manager.hpp>
+#include <scwx/qt/grui/gr_chasers_panel.hpp>
 #include <scwx/qt/grui/gr_product_panel.hpp>
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/grui/gr_readout.hpp>
@@ -18,6 +20,7 @@
 #include <scwx/qt/settings/unit_settings.hpp>
 #include <scwx/qt/types/layer_types.hpp>
 #include <scwx/qt/types/map_types.hpp>
+#include <scwx/qt/types/radar_site_types.hpp>
 #include <scwx/qt/types/unit_types.hpp>
 #include <scwx/qt/ui/alert_dock_widget.hpp>
 #include <scwx/util/logger.hpp>
@@ -133,6 +136,10 @@ static const QString kSave {
 static const QString kStormTracks {
    "<circle cx='3.5' cy='12' r='1.3'/><circle cx='6.5' cy='9' r='1.3'/>"
    "<path d='M8 7.5 13 3M10.5 3H13v2.5'/>"};
+static const QString kChasers {
+   "<circle cx='8' cy='6.2' r='2'/>"
+   "<path d='M8 14.2C5 10.8 3.5 8.5 3.5 6.3a4.5 4.5 0 0 1 9 0c0 2.2-1.5 4.5-4.5 "
+   "7.9z'/>"};
 static const QString kPlacefile {
    "<path d='M3 2h7l3 3v9H3z'/><path d='M6 8h4M6 11h4'/>"};
 } // namespace icon
@@ -229,6 +236,7 @@ public:
    void BuildAlgorithmsMenu(QMenu* menu);
    void BuildGisMenu(QMenu* menu);
    void BuildPanelsMenu(QMenu* menu);
+   void BuildChasersMenu(QMenu* menu);
    void BuildWindowsMenu(QMenu* menu);
    void PopulateProductMenu(QMenu* menu, const Product& product);
    void AddLevel3Products(QMenu* menu, common::Level3ProductCategory category);
@@ -238,6 +246,7 @@ public:
 
    void ApplyPanelPreset(const PanelPreset& preset);
    void EditThreshold();
+   void FollowChaser();
    void ResetZoom();
    void SaveAsPanelDefault();
    void SelectProduct(const Product& product);
@@ -343,7 +352,10 @@ public:
    std::shared_ptr<manager::TimelineManager> timelineManager_ {
       manager::TimelineManager::Instance()};
 
+   std::shared_ptr<ChaserManager> chaserManager_ {ChaserManager::Instance()};
+
    ProductPanel*      productPanel_ {nullptr};
+   ChasersPanel*      chasersPanel_ {nullptr};
    WarningsWindow*    warningsWindow_ {nullptr};
    model::AlertModel* alertModel_ {nullptr};
    QToolBar*          toolBar_ {nullptr};
@@ -355,6 +367,8 @@ public:
    QAction* smoothingAction_ {nullptr};
    QAction* smoothingMenuAction_ {nullptr};
    QAction* showRadarAction_ {nullptr};
+   QAction* chasersAction_ {nullptr};
+   QAction* reportsAction_ {nullptr};
    QAction* stormTracksAction_ {nullptr};
    QAction* stormTracksPastAction_ {nullptr};
    QAction* stormTracksForecastAction_ {nullptr};
@@ -464,10 +478,19 @@ MainUi::MainUi(MainUiHost host) :
               Refresh();
            });
 
+   connect(p->chaserManager_.get(),
+           &ChaserManager::Updated,
+           this,
+           [this]() { Refresh(); });
+   p->chaserManager_->Start();
+
    Refresh();
 }
 
-MainUi::~MainUi() = default;
+MainUi::~MainUi()
+{
+   p->chaserManager_->Shutdown();
+}
 
 void MainUi::Refresh()
 {
@@ -495,6 +518,21 @@ void MainUi::Impl::BuildPanels()
                                     { SelectProduct(product); });
    productPanel_->SetTiltHandler([this](const Tilt& tilt)
                                  { SelectTilt(tilt); });
+
+   chasersPanel_ = new ChasersPanel(window);
+   window->addDockWidget(Qt::LeftDockWidgetArea, chasersPanel_);
+   chasersPanel_->hide();
+   chasersPanel_->SetMoveHandler(
+      [this](double latitude, double longitude)
+      { Q_EMIT host_.alertDock_->MoveMap(latitude, longitude); });
+   connect(chaserManager_.get(),
+           &ChaserManager::ChaserSelected,
+           self_,
+           [this]() { chasersPanel_->show(); });
+   connect(chaserManager_.get(),
+           &ChaserManager::FollowedMoved,
+           self_,
+           [this]() { FollowChaser(); });
 
    // The original panels stay available from the Windows menu
    host_.radarToolbox_->hide();
@@ -658,7 +696,15 @@ void MainUi::Impl::BuildToolBar()
       true);
    AddToolNotBuilt(icon::kHail, tr("Hail icons"));
    AddToolNotBuilt(icon::kRotation, tr("Rotation icons"));
-   AddToolNotBuilt(icon::kReports, tr("Storm reports"));
+   reportsAction_ = AddTool(
+      icon::kReports,
+      tr("Storm reports from Spotter Network"),
+      [this](bool checked)
+      {
+         GrSettings::Instance().chaser_reports().StageValue(checked);
+         chaserManager_->Refresh();
+      },
+      true);
    AddToolNotBuilt(icon::kPrecipType, tr("Color by precipitation type (T)"));
 
    QAction* outlineAction = AddTool(
@@ -694,6 +740,11 @@ void MainUi::Impl::BuildToolBar()
       icon::kStormTracks,
       tr("Storm tracks"),
       [this](bool checked) { SetStormTracks(checked); },
+      true);
+   chasersAction_ = AddTool(
+      icon::kChasers,
+      tr("Chasers"),
+      [this](bool checked) { chaserManager_->SetEnabled(checked); },
       true);
    AddTool(icon::kPlacefile,
            tr("Placefile Manager"),
@@ -797,6 +848,7 @@ void MainUi::Impl::BuildMenus()
    BuildAlgorithmsMenu(add(tr("&Algorithms")));
    BuildGisMenu(add(tr("&GIS")));
    BuildPanelsMenu(add(tr("&Panels")));
+   BuildChasersMenu(add(tr("&Chasers")));
    BuildWindowsMenu(add(tr("&Windows")));
 
    if (auto* helpMenu = Find<QMenu>("menuHelp"); helpMenu != nullptr)
@@ -1322,6 +1374,180 @@ void MainUi::Impl::BuildPanelsMenu(QMenu* menu)
    AddExisting(menu, "actionRecreateMapLayout");
 }
 
+void MainUi::Impl::BuildChasersMenu(QMenu* menu)
+{
+   auto& grSettings = GrSettings::Instance();
+
+   QAction* showAction =
+      AddToggle(menu,
+                tr("&Show Chasers"),
+                [this](bool checked) { chaserManager_->SetEnabled(checked); });
+
+   QAction* windowAction = chasersPanel_->toggleViewAction();
+   windowAction->setText(tr("Chasers &Window"));
+   menu->addAction(windowAction);
+
+   QAction* stopAction = Add(menu,
+                             tr("Stop &Following"),
+                             [this]() { chaserManager_->Follow({}); });
+   menu->addSeparator();
+
+   const auto addSetting =
+      [this, menu](const QString&                    text,
+                   settings::SettingsVariable<bool>& variable)
+   {
+      return AddToggle(menu,
+                       text,
+                       [this, &variable](bool checked)
+                       {
+                          variable.StageValue(checked);
+                          chaserManager_->Refresh();
+                          self_->Refresh();
+                       });
+   };
+   QAction* namesAction =
+      addSetting(tr("Team &Names"), grSettings.chaser_names());
+   QAction* trailsAction =
+      addSetting(tr("Team &Trails"), grSettings.chaser_trails());
+   QAction* reportsAction =
+      addSetting(tr("Spotter &Reports"), grSettings.chaser_reports());
+   QAction* radarAction = addSetting(tr("Switch Radar While Following"),
+                                     grSettings.chaser_follow_radar());
+   radarAction->setToolTip(
+      tr("Change to the nearest radar as the followed chaser moves"));
+
+   QMenu*   othersMenu = MakeMenu(menu, tr("&Other Chasers"));
+   QAction* othersShowAction =
+      AddToggle(othersMenu,
+                tr("Show"),
+                [](bool)
+                { ChaserManager::SetOtherChasers(OtherChasers::Show); });
+   QAction* othersDimAction =
+      AddToggle(othersMenu,
+                tr("Dim"),
+                [](bool) { ChaserManager::SetOtherChasers(OtherChasers::Dim); });
+   QAction* othersHideAction =
+      AddToggle(othersMenu,
+                tr("Hide"),
+                [](bool)
+                { ChaserManager::SetOtherChasers(OtherChasers::Hide); });
+
+   const auto addMinutes =
+      [this, menu](const QString&                            title,
+                   settings::SettingsVariable<std::int64_t>& variable,
+                   const std::vector<std::int64_t>&          choices)
+   {
+      QMenu* minutesMenu = MakeMenu(menu, title);
+      for (const std::int64_t minutes : choices)
+      {
+         QAction* action =
+            AddToggle(minutesMenu,
+                      tr("%1 minutes").arg(minutes),
+                      [this, &variable, minutes](bool)
+                      {
+                         variable.StageValue(minutes);
+                         chaserManager_->Refresh();
+                      });
+         connect(minutesMenu,
+                 &QMenu::aboutToShow,
+                 action,
+                 [action, &variable, minutes]() {
+                    action->setChecked(variable.GetStagedOrValue() == minutes);
+                 });
+      }
+   };
+   addMinutes(tr("Trail &Length"),
+              grSettings.chaser_trail_minutes(),
+              {15, 30, 60, 120, 180});
+   addMinutes(tr("Mark Positions as Old &After"),
+              grSettings.chaser_stale_minutes(),
+              {5, 10, 15, 30, 60});
+
+   connect(menu,
+           &QMenu::aboutToShow,
+           self_,
+           [=, this, &grSettings]()
+           {
+              showAction->setChecked(
+                 grSettings.chasers_enabled().GetStagedOrValue());
+              stopAction->setEnabled(!chaserManager_->followed().empty());
+              namesAction->setChecked(
+                 grSettings.chaser_names().GetStagedOrValue());
+              trailsAction->setChecked(
+                 grSettings.chaser_trails().GetStagedOrValue());
+              reportsAction->setChecked(
+                 grSettings.chaser_reports().GetStagedOrValue());
+              radarAction->setChecked(
+                 grSettings.chaser_follow_radar().GetStagedOrValue());
+
+              const OtherChasers others = ChaserManager::GetOtherChasers();
+              othersShowAction->setChecked(others == OtherChasers::Show);
+              othersDimAction->setChecked(others == OtherChasers::Dim);
+              othersHideAction->setChecked(others == OtherChasers::Hide);
+           });
+}
+
+void MainUi::Impl::FollowChaser()
+{
+   const spotter::Chaser* chaser =
+      chaserManager_->Find(chaserManager_->followed());
+   map::MapWidget* activeMap = host_.activeMap_();
+
+   if (chaser == nullptr || activeMap == nullptr)
+   {
+      return;
+   }
+
+   const double latitude  = chaser->position_.latitude_;
+   const double longitude = chaser->position_.longitude_;
+
+   bool changeRadar = false;
+
+   if (GrSettings::Instance().chaser_follow_radar().GetStagedOrValue())
+   {
+      // Same choice as MapWidget::SetMapLocation makes
+      std::optional<types::RadarType> type = std::nullopt;
+      if (settings::GeneralSettings::Instance()
+             .auto_navigate_to_wsr88d_only()
+             .GetValue())
+      {
+         type = types::RadarType::WSR88D;
+      }
+
+      const auto current = activeMap->GetRadarSite();
+      const auto nearest = config::RadarSite::FindNearest(
+         latitude, longitude, type, false, false);
+
+      const auto distanceTo = [&](const config::RadarSite& radarSite)
+      {
+         return spotter::GetDistanceMiles(latitude,
+                                          longitude,
+                                          radarSite.latitude(),
+                                          radarSite.longitude());
+      };
+
+      // Halfway between two radars, do not go back and forth
+      static constexpr double kClearlyCloserMiles_ = 6.0;
+      changeRadar =
+         nearest != nullptr &&
+         (current == nullptr ||
+          (nearest->id() != current->id() &&
+           (current->status() == types::RadarSiteStatus::Down ||
+            distanceTo(*current) - distanceTo(*nearest) >
+               kClearlyCloserMiles_)));
+   }
+
+   for (map::MapWidget* map : host_.linkedMaps_())
+   {
+      map->SetMapLocation(latitude, longitude, changeRadar);
+   }
+   if (changeRadar)
+   {
+      host_.radarSiteChanged_();
+   }
+   self_->Refresh();
+}
+
 void MainUi::Impl::BuildWindowsMenu(QMenu* menu)
 {
    AddExisting(menu, "actionGpsInfo");
@@ -1331,6 +1557,7 @@ void MainUi::Impl::BuildWindowsMenu(QMenu* menu)
    QAction* productAction = productPanel_->toggleViewAction();
    productAction->setText(tr("Product / &Tilt"));
    menu->addAction(productAction);
+   menu->addAction(chasersPanel_->toggleViewAction());
 
    warningsWindowAction_ = AddToggle(menu,
                                      tr("&Warnings"),
@@ -1478,6 +1705,10 @@ void MainUi::Impl::RefreshNow()
    const bool past = productSettings.sti_past_enabled().GetStagedOrValue();
    const bool forecast =
       productSettings.sti_forecast_enabled().GetStagedOrValue();
+   chasersAction_->setChecked(
+      GrSettings::Instance().chasers_enabled().GetStagedOrValue());
+   reportsAction_->setChecked(
+      GrSettings::Instance().chaser_reports().GetStagedOrValue());
    stormTracksAction_->setChecked(past || forecast);
    stormTracksPastAction_->setChecked(past);
    stormTracksForecastAction_->setChecked(forecast);
@@ -1773,6 +2004,7 @@ void MainUi::Impl::SetPolling(bool enabled)
    }
 
    polling_ = enabled;
+   chaserManager_->SetPolling(enabled);
    self_->Refresh();
 }
 

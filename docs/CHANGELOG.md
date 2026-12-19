@@ -2,7 +2,33 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
-## Milestone 2: GR-style dark layout (waiting for a test on the real PC)
+## Milestone 3: chasers from Spotter Network (waiting for a test on the real PC)
+
+Added:
+
+- Spotter Network positions on the map, checked once a minute while polling is
+  on. Hover for name, speed, direction and age. Click to select.
+- Chasers window (toolbar button or Chasers menu) with a team list, everyone,
+  and spotter reports. The team is saved.
+- The team is drawn bigger, with names, direction arrows and trails. Everyone
+  else can be shown, dimmed (the default) or hidden.
+- A position older than 10 minutes turns into a hollow yellow ring with its age.
+  The limit can be changed.
+- Follow mode. The map stays on one chaser and changes to the nearest radar by
+  itself. That change can be turned off.
+- Spotter reports from the last 3 hours, as lettered squares.
+
+Changed:
+
+- The storm reports button now works. It shows Spotter Network reports.
+
+Limits:
+
+- Trails start when the app starts, and are gone when it closes.
+- Speed is worked out from two positions, so it takes a minute or two to appear.
+- Chasers are hidden while looking at radar from more than 3 hours ago.
+
+## Milestone 2: GR-style dark layout (tried on the real PC)
 
 Added:
 

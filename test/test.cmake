@@ -57,6 +57,7 @@ set(SRC_QT_UTIL_TESTS source/scwx/qt/util/q_file_input_stream.test.cpp
                       source/scwx/qt/util/geographic_lib.test.cpp
                       source/scwx/qt/util/network.test.cpp)
 set(SRC_TYPES_TESTS source/scwx/types/ondas_types.test.cpp)
+set(SRC_SPOTTER_TESTS source/scwx/spotter/spotter.test.cpp) # FORK
 set(SRC_UTIL_TESTS source/scwx/util/float.test.cpp
                    source/scwx/util/rangebuf.test.cpp
                    source/scwx/util/streams.test.cpp
@@ -86,6 +87,7 @@ add_executable(wxtest ${SRC_MAIN}
                       ${SRC_QT_SETTINGS_TESTS}
                       ${SRC_QT_UTIL_TESTS}
                       ${SRC_TYPES_TESTS}
+                      ${SRC_SPOTTER_TESTS}
                       ${SRC_UTIL_TESTS}
                       ${SRC_WSR88D_TESTS}
                       ${CMAKE_FILES})

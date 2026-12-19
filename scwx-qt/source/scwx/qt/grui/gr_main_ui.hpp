@@ -52,6 +52,8 @@ struct MainUiHost
                                                        selectProduct_ {};
    std::function<void(map::MapWidget*, float)>         selectElevation_ {};
    std::function<void(std::int64_t width, std::int64_t height)> applyGrid_ {};
+   /** To call after changing the radar site of the active map. */
+   std::function<void()> radarSiteChanged_ {};
 };
 
 /**

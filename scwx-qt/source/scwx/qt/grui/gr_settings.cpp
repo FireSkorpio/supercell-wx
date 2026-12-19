@@ -2,6 +2,7 @@
 #include <scwx/qt/map/map_provider.hpp>
 #include <scwx/qt/settings/general_settings.hpp>
 #include <scwx/qt/settings/map_settings.hpp>
+#include <scwx/spotter/spotter_network_provider.hpp>
 #include <scwx/util/logger.hpp>
 
 #include <algorithm>
@@ -26,6 +27,22 @@ public:
       warningsWindow_.SetDefault(true);
       warningsWindowGeometry_.SetDefault("");
       firstRunVersion_.SetDefault(0);
+      chasersEnabled_.SetDefault(true);
+      chaserServer_.SetDefault(spotter::SpotterNetworkProvider::kDefaultServer_);
+      chaserTeam_.SetDefault("");
+      chaserOthers_.SetDefault("dim");
+      chaserNames_.SetDefault(true);
+      chaserTrails_.SetDefault(true);
+      chaserReports_.SetDefault(true);
+      chaserFollowRadar_.SetDefault(true);
+      chaserStaleMinutes_.SetDefault(10);
+      chaserTrailMinutes_.SetDefault(60);
+
+      static constexpr std::int64_t kLongestMinutes_ = 180;
+      chaserStaleMinutes_.SetMinimum(1);
+      chaserStaleMinutes_.SetMaximum(kLongestMinutes_);
+      chaserTrailMinutes_.SetMinimum(1);
+      chaserTrailMinutes_.SetMaximum(kLongestMinutes_);
    }
 
    settings::SettingsVariable<bool>        layoutEnabled_ {"layout_enabled"};
@@ -36,6 +53,16 @@ public:
       "warnings_window_geometry"};
    settings::SettingsVariable<std::int64_t> firstRunVersion_ {
       "first_run_version"};
+   settings::SettingsVariable<bool> chasersEnabled_ {"chasers_enabled"};
+   settings::SettingsVariable<std::string> chaserServer_ {"chaser_server"};
+   settings::SettingsVariable<std::string> chaserTeam_ {"chaser_team"};
+   settings::SettingsVariable<std::string> chaserOthers_ {"chaser_others"};
+   settings::SettingsVariable<bool> chaserNames_ {"chaser_names"};
+   settings::SettingsVariable<bool> chaserTrails_ {"chaser_trails"};
+   settings::SettingsVariable<bool> chaserReports_ {"chaser_reports"};
+   settings::SettingsVariable<bool> chaserFollowRadar_ {"chaser_follow_radar"};
+   settings::SettingsVariable<std::int64_t> chaserStaleMinutes_ {"chaser_stale_minutes"};
+   settings::SettingsVariable<std::int64_t> chaserTrailMinutes_ {"chaser_trail_minutes"};
 };
 
 GrSettings::GrSettings() :
@@ -46,7 +73,17 @@ GrSettings::GrSettings() :
                       &p->panelOutline_,
                       &p->warningsWindow_,
                       &p->warningsWindowGeometry_,
-                      &p->firstRunVersion_});
+                      &p->firstRunVersion_,
+                      &p->chasersEnabled_,
+                      &p->chaserServer_,
+                      &p->chaserTeam_,
+                      &p->chaserOthers_,
+                      &p->chaserNames_,
+                      &p->chaserTrails_,
+                      &p->chaserReports_,
+                      &p->chaserFollowRadar_,
+                      &p->chaserStaleMinutes_,
+                      &p->chaserTrailMinutes_});
    SetDefaults();
 }
 GrSettings::~GrSettings() = default;
@@ -83,6 +120,56 @@ GrSettings::warnings_window_geometry() const
 settings::SettingsVariable<std::int64_t>& GrSettings::first_run_version() const
 {
    return p->firstRunVersion_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::chasers_enabled() const
+{
+   return p->chasersEnabled_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::chaser_server() const
+{
+   return p->chaserServer_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::chaser_team() const
+{
+   return p->chaserTeam_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::chaser_others() const
+{
+   return p->chaserOthers_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::chaser_names() const
+{
+   return p->chaserNames_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::chaser_trails() const
+{
+   return p->chaserTrails_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::chaser_reports() const
+{
+   return p->chaserReports_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::chaser_follow_radar() const
+{
+   return p->chaserFollowRadar_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::chaser_stale_minutes() const
+{
+   return p->chaserStaleMinutes_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::chaser_trail_minutes() const
+{
+   return p->chaserTrailMinutes_;
 }
 
 bool GrSettings::Shutdown()

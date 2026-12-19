@@ -106,6 +106,13 @@ set(SRC_PROVIDER source/scwx/provider/aws_level2_data_provider.cpp
                  source/scwx/provider/ondas_level2_data_provider.cpp
                  source/scwx/provider/ondas_level3_behavior.cpp
                  source/scwx/provider/warnings_provider.cpp)
+# FORK: Spotter Network
+set(HDR_SPOTTER include/scwx/spotter/spotter_network_provider.hpp
+                include/scwx/spotter/spotter_tracker.hpp
+                include/scwx/spotter/spotter_types.hpp)
+set(SRC_SPOTTER source/scwx/spotter/spotter_network_provider.cpp
+                source/scwx/spotter/spotter_tracker.cpp
+                source/scwx/spotter/spotter_types.cpp)
 set(HDR_TYPES include/scwx/types/iem_types.hpp
               include/scwx/types/ntp_types.hpp
               include/scwx/types/nws_types.hpp
@@ -280,6 +287,8 @@ add_library(wxdata OBJECT ${HDR_AWIPS}
                           ${SRC_NETWORK}
                           ${HDR_PROVIDER}
                           ${SRC_PROVIDER}
+                          ${HDR_SPOTTER}
+                          ${SRC_SPOTTER}
                           ${HDR_TYPES}
                           ${SRC_TYPES}
                           ${HDR_UTIL}
