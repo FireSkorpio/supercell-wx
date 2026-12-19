@@ -43,6 +43,30 @@ public:
       chaserStaleMinutes_.SetMaximum(kLongestMinutes_);
       chaserTrailMinutes_.SetMinimum(1);
       chaserTrailMinutes_.SetMaximum(kLongestMinutes_);
+
+      static constexpr std::int64_t kDriveMph_     = 45;
+      static constexpr std::int64_t kMaxDriveMph_  = 100;
+      static constexpr std::int64_t kMinDriveMph_  = 5;
+      static constexpr std::int64_t kLeadMinutes_  = 15;
+      static constexpr std::int64_t kMaxLead_      = 60;
+      static constexpr std::int64_t kTownMiles_    = 5;
+      static constexpr std::int64_t kMaxTownMiles_ = 30;
+      static constexpr std::int64_t kTownMinutes_  = 60;
+
+      interceptDriveMph_.SetDefault(kDriveMph_);
+      interceptDriveMph_.SetMinimum(kMinDriveMph_);
+      interceptDriveMph_.SetMaximum(kMaxDriveMph_);
+      interceptUseRotation_.SetDefault(true);
+      interceptLeadMinutes_.SetDefault(kLeadMinutes_);
+      interceptLeadMinutes_.SetMinimum(0);
+      interceptLeadMinutes_.SetMaximum(kMaxLead_);
+      stormTownMiles_.SetDefault(kTownMiles_);
+      stormTownMiles_.SetMinimum(1);
+      stormTownMiles_.SetMaximum(kMaxTownMiles_);
+      stormTownMinutes_.SetDefault(kTownMinutes_);
+      stormTownMinutes_.SetMinimum(1);
+      stormTownMinutes_.SetMaximum(kLongestMinutes_);
+      stormUpdateKey_.SetDefault("F9");
    }
 
    settings::SettingsVariable<bool>        layoutEnabled_ {"layout_enabled"};
@@ -63,6 +87,12 @@ public:
    settings::SettingsVariable<bool> chaserFollowRadar_ {"chaser_follow_radar"};
    settings::SettingsVariable<std::int64_t> chaserStaleMinutes_ {"chaser_stale_minutes"};
    settings::SettingsVariable<std::int64_t> chaserTrailMinutes_ {"chaser_trail_minutes"};
+   settings::SettingsVariable<std::int64_t> interceptDriveMph_ {"intercept_drive_mph"};
+   settings::SettingsVariable<std::int64_t> interceptLeadMinutes_ {"intercept_lead_minutes"};
+   settings::SettingsVariable<bool> interceptUseRotation_ {"intercept_use_rotation"};
+   settings::SettingsVariable<std::int64_t> stormTownMiles_ {"storm_town_miles"};
+   settings::SettingsVariable<std::int64_t> stormTownMinutes_ {"storm_town_minutes"};
+   settings::SettingsVariable<std::string> stormUpdateKey_ {"storm_update_key"};
 };
 
 GrSettings::GrSettings() :
@@ -83,7 +113,13 @@ GrSettings::GrSettings() :
                       &p->chaserReports_,
                       &p->chaserFollowRadar_,
                       &p->chaserStaleMinutes_,
-                      &p->chaserTrailMinutes_});
+                      &p->chaserTrailMinutes_,
+                      &p->interceptDriveMph_,
+                      &p->interceptLeadMinutes_,
+                      &p->interceptUseRotation_,
+                      &p->stormTownMiles_,
+                      &p->stormTownMinutes_,
+                      &p->stormUpdateKey_});
    SetDefaults();
 }
 GrSettings::~GrSettings() = default;
@@ -170,6 +206,36 @@ settings::SettingsVariable<std::int64_t>& GrSettings::chaser_stale_minutes() con
 settings::SettingsVariable<std::int64_t>& GrSettings::chaser_trail_minutes() const
 {
    return p->chaserTrailMinutes_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::intercept_drive_mph() const
+{
+   return p->interceptDriveMph_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::intercept_lead_minutes() const
+{
+   return p->interceptLeadMinutes_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::intercept_use_rotation() const
+{
+   return p->interceptUseRotation_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::storm_town_miles() const
+{
+   return p->stormTownMiles_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::storm_town_minutes() const
+{
+   return p->stormTownMinutes_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::storm_update_key() const
+{
+   return p->stormUpdateKey_;
 }
 
 bool GrSettings::Shutdown()

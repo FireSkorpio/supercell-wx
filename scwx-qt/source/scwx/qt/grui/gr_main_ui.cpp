@@ -2,10 +2,12 @@
 #include <scwx/qt/config/radar_site.hpp>
 #include <scwx/qt/grui/gr_chaser_manager.hpp>
 #include <scwx/qt/grui/gr_chasers_panel.hpp>
+#include <scwx/qt/grui/gr_intercept_panel.hpp>
 #include <scwx/qt/grui/gr_product_panel.hpp>
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/grui/gr_readout.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
+#include <scwx/qt/grui/gr_storm_manager.hpp>
 #include <scwx/qt/grui/gr_theme.hpp>
 #include <scwx/qt/grui/gr_warnings_window.hpp>
 #include <scwx/qt/main/theme.hpp>
@@ -140,6 +142,9 @@ static const QString kChasers {
    "<circle cx='8' cy='6.2' r='2'/>"
    "<path d='M8 14.2C5 10.8 3.5 8.5 3.5 6.3a4.5 4.5 0 0 1 9 0c0 2.2-1.5 4.5-4.5 "
    "7.9z'/>"};
+static const QString kIntercept {
+   "<circle cx='8' cy='8' r='4.2'/><path d='M8 1.5v4M8 10.5v4M1.5 8h4M10.5 "
+   "8h4'/>"};
 static const QString kPlacefile {
    "<path d='M3 2h7l3 3v9H3z'/><path d='M6 8h4M6 11h4'/>"};
 } // namespace icon
@@ -353,9 +358,11 @@ public:
       manager::TimelineManager::Instance()};
 
    std::shared_ptr<ChaserManager> chaserManager_ {ChaserManager::Instance()};
+   std::shared_ptr<StormManager>  stormManager_ {StormManager::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
    ChasersPanel*      chasersPanel_ {nullptr};
+   InterceptPanel*    interceptPanel_ {nullptr};
    WarningsWindow*    warningsWindow_ {nullptr};
    model::AlertModel* alertModel_ {nullptr};
    QToolBar*          toolBar_ {nullptr};
@@ -368,6 +375,7 @@ public:
    QAction* smoothingMenuAction_ {nullptr};
    QAction* showRadarAction_ {nullptr};
    QAction* chasersAction_ {nullptr};
+   QAction* interceptAction_ {nullptr};
    QAction* reportsAction_ {nullptr};
    QAction* stormTracksAction_ {nullptr};
    QAction* stormTracksPastAction_ {nullptr};
@@ -489,6 +497,7 @@ MainUi::MainUi(MainUiHost host) :
 
 MainUi::~MainUi()
 {
+   p->stormManager_->Shutdown();
    p->chaserManager_->Shutdown();
 }
 
@@ -533,6 +542,39 @@ void MainUi::Impl::BuildPanels()
            &ChaserManager::FollowedMoved,
            self_,
            [this]() { FollowChaser(); });
+
+   interceptPanel_ = new InterceptPanel(window);
+   window->addDockWidget(Qt::LeftDockWidgetArea, interceptPanel_);
+   window->tabifyDockWidget(chasersPanel_, interceptPanel_);
+   interceptPanel_->hide();
+   // They share a place, so bring the opened one to the front
+   for (QDockWidget* panel :
+        {static_cast<QDockWidget*>(chasersPanel_),
+         static_cast<QDockWidget*>(interceptPanel_)})
+   {
+      connect(panel->toggleViewAction(),
+              &QAction::triggered,
+              panel,
+              [panel](bool open)
+              {
+                 if (open)
+                 {
+                    panel->raise();
+                 }
+              });
+   }
+   stormManager_->SetWarningKeys(
+      [this]()
+      {
+         std::vector<types::TextEventKey> keys {};
+         for (int row = 0;
+              alertModel_ != nullptr && row < alertModel_->rowCount();
+              ++row)
+         {
+            keys.push_back(alertModel_->key(alertModel_->index(row, 0)));
+         }
+         return keys;
+      });
 
    // The original panels stay available from the Windows menu
    host_.radarToolbox_->hide();
@@ -745,6 +787,18 @@ void MainUi::Impl::BuildToolBar()
       icon::kChasers,
       tr("Chasers"),
       [this](bool checked) { chaserManager_->SetEnabled(checked); },
+      true);
+   interceptAction_ = AddTool(
+      icon::kIntercept,
+      tr("Intercept"),
+      [this](bool checked)
+      {
+         interceptPanel_->setVisible(checked);
+         if (checked)
+         {
+            interceptPanel_->raise();
+         }
+      },
       true);
    AddTool(icon::kPlacefile,
            tr("Placefile Manager"),
@@ -1416,7 +1470,7 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
    radarAction->setToolTip(
       tr("Change to the nearest radar as the followed chaser moves"));
 
-   QMenu*   othersMenu = MakeMenu(menu, tr("&Other Chasers"));
+   QMenu* othersMenu = MakeMenu(menu, tr("&Other Chasers"));
    QAction* othersShowAction =
       AddToggle(othersMenu,
                 tr("Show"),
@@ -1462,6 +1516,42 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
    addMinutes(tr("Mark Positions as Old &After"),
               grSettings.chaser_stale_minutes(),
               {5, 10, 15, 30, 60});
+
+   menu->addSeparator();
+   QAction* interceptAction = interceptPanel_->toggleViewAction();
+   interceptAction->setText(tr("&Intercept Window"));
+   menu->addAction(interceptAction);
+
+   QAction* updateAction = Add(menu,
+                               tr("&Copy Storm Update"),
+                               [this]() { interceptPanel_->CopyUpdate(); });
+   updateAction->setShortcut(QKeySequence::fromString(QString::fromStdString(
+      grSettings.storm_update_key().GetStagedOrValue())));
+   updateAction->setShortcutContext(Qt::ApplicationShortcut);
+
+   addMinutes(tr("Towns in the Update: Time &Ahead"),
+              grSettings.storm_town_minutes(),
+              {30, 60, 90, 120});
+   QMenu* townMenu = MakeMenu(menu, tr("Towns in the Update: &Distance"));
+   for (const std::int64_t miles : {3, 5, 10, 15})
+   {
+      QAction* action =
+         AddToggle(townMenu,
+                   tr("%1 miles from the path").arg(miles),
+                   [this, &grSettings, miles](bool)
+                   {
+                      grSettings.storm_town_miles().StageValue(miles);
+                      chaserManager_->Refresh();
+                   });
+      connect(townMenu,
+              &QMenu::aboutToShow,
+              action,
+              [action, &grSettings, miles]()
+              {
+                 action->setChecked(
+                    grSettings.storm_town_miles().GetStagedOrValue() == miles);
+              });
+   }
 
    connect(menu,
            &QMenu::aboutToShow,
@@ -1558,6 +1648,7 @@ void MainUi::Impl::BuildWindowsMenu(QMenu* menu)
    productAction->setText(tr("Product / &Tilt"));
    menu->addAction(productAction);
    menu->addAction(chasersPanel_->toggleViewAction());
+   menu->addAction(interceptPanel_->toggleViewAction());
 
    warningsWindowAction_ = AddToggle(menu,
                                      tr("&Warnings"),
@@ -1686,6 +1777,7 @@ void MainUi::Impl::RefreshNow()
 
    if (map != nullptr)
    {
+      stormManager_->SetRadarSite(map->GetRadarSite());
       smoothingAction_->setChecked(map->GetSmoothingEnabled());
       smoothingMenuAction_->setChecked(map->GetSmoothingEnabled());
    }
@@ -1705,6 +1797,8 @@ void MainUi::Impl::RefreshNow()
    const bool past = productSettings.sti_past_enabled().GetStagedOrValue();
    const bool forecast =
       productSettings.sti_forecast_enabled().GetStagedOrValue();
+   interceptAction_->setChecked(
+      interceptPanel_->toggleViewAction()->isChecked());
    chasersAction_->setChecked(
       GrSettings::Instance().chasers_enabled().GetStagedOrValue());
    reportsAction_->setChecked(

@@ -119,21 +119,29 @@ set(SRC_GL_DRAW source/scwx/qt/gl/draw/draw_item.cpp
 set(HDR_GR source/scwx/qt/grui/gr_chaser_layer.hpp
            source/scwx/qt/grui/gr_chaser_manager.hpp
            source/scwx/qt/grui/gr_chasers_panel.hpp
+           source/scwx/qt/grui/gr_intercept_panel.hpp
            source/scwx/qt/grui/gr_main_ui.hpp
+           source/scwx/qt/grui/gr_map_projection.hpp
            source/scwx/qt/grui/gr_product_panel.hpp
            source/scwx/qt/grui/gr_products.hpp
            source/scwx/qt/grui/gr_readout.hpp
            source/scwx/qt/grui/gr_settings.hpp
+           source/scwx/qt/grui/gr_storm_layer.hpp
+           source/scwx/qt/grui/gr_storm_manager.hpp
            source/scwx/qt/grui/gr_theme.hpp
            source/scwx/qt/grui/gr_warnings_window.hpp)
 set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
            source/scwx/qt/grui/gr_chaser_manager.cpp
            source/scwx/qt/grui/gr_chasers_panel.cpp
+           source/scwx/qt/grui/gr_intercept_panel.cpp
            source/scwx/qt/grui/gr_main_ui.cpp
+           source/scwx/qt/grui/gr_map_projection.cpp
            source/scwx/qt/grui/gr_product_panel.cpp
            source/scwx/qt/grui/gr_products.cpp
            source/scwx/qt/grui/gr_readout.cpp
            source/scwx/qt/grui/gr_settings.cpp
+           source/scwx/qt/grui/gr_storm_layer.cpp
+           source/scwx/qt/grui/gr_storm_manager.cpp
            source/scwx/qt/grui/gr_theme.cpp
            source/scwx/qt/grui/gr_warnings_window.cpp)
 set(HDR_MANAGER source/scwx/qt/manager/alert_manager.hpp
@@ -744,6 +752,12 @@ qt_add_resources(scwx-qt "generated"
                  PREFIX  "/"
                  BASE    ${scwx-qt_BINARY_DIR}
                  FILES   ${COUNTIES_SQLITE_DB})
+
+# FORK: towns for the storm update text
+qt_add_resources(scwx-qt "fork"
+                 PREFIX  "/"
+                 BASE    ${scwx-qt_SOURCE_DIR}
+                 FILES   ${scwx-qt_SOURCE_DIR}/res/fork/towns.csv)
 
 qt_add_translations(scwx-qt
                     SOURCE_TARGETS scwx-qt
