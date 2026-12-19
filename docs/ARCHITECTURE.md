@@ -75,6 +75,7 @@ panels show which layer, and the opacity. It is saved in `layers.json`.
 | Color bar | `map/color_table_layer.cpp` |
 | Product name, time, compass, active panel outline | `map/overlay_layer.cpp` |
 | Drawing and measuring | `map/map_annotation_layer.cpp` |
+| Chasers and spotter reports (ours, not in the layer list) | `grui/gr_chaser_layer.cpp` |
 
 A new kind of layer copies the pattern in `map/draw_layer.cpp`, then gets an entry in
 `types/layer_types.hpp` and a case in `MapWidgetImpl::AddLayer`.
@@ -97,8 +98,20 @@ layer for it, so it cannot be turned on and off by itself yet.
 ## Placefiles
 
 `wxdata/.../gr/placefile.cpp` reads the GRLevelX placefile format. `manager/placefile_manager.cpp` downloads
-and refreshes them, and the list is saved in `placefiles.json`. A Spotter Network feed fits here. Its link
-contains a private ID, so it stays in that local file and never goes in the repo.
+and refreshes them, and the list is saved in `placefiles.json`. A link can contain a private ID, so it stays in
+that local file and never goes in the repo.
+
+## Chasers
+
+Spotter Network does not go through placefiles.
+
+1. `wxdata/.../spotter/spotter_network_provider.cpp` downloads positions and reports from the official API.
+2. `wxdata/.../spotter/spotter_tracker.cpp` keeps each person's last 3 hours and works out speed and direction.
+3. `grui/gr_chaser_manager.cpp` asks once a minute, and holds the team, the selection and who is followed.
+4. `grui/gr_chaser_layer.cpp` draws them, `grui/gr_chasers_panel.cpp` lists them, and `FollowChaser()` in
+   `grui/gr_main_ui.cpp` moves the map.
+
+The first two have no Qt in them and are tested in `test/source/scwx/spotter/`.
 
 ## Color tables
 
@@ -142,7 +155,8 @@ uses it for GR placefiles in `wxdata`.) The rules:
 |---|---|---|
 | Dark look and GR-style layout | `main/main_window.cpp`, `main/theme.cpp`, `manager/settings_manager.cpp`, `map/map_widget.*`, `map/map_provider.cpp`, `map/overlay_layer.cpp`, `scwx-qt.cmake` | Start our interface, apply the dark theme, save our settings, read values under the cursor |
 | Level 2 extras (storm relative velocity, dealiasing, rotation) | `map/map_widget.cpp`, `view/level2_product_view.cpp` | Let a panel show a product we compute ourselves |
-| New map layers (storm reports, spotters, lightning) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |
+| Chasers | `main/main_window.cpp`, `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Change the radar while following, add the layer |
+| New map layers (lightning and others) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |
 | Warning options (confirmed and emergency on their own) | `map/alert_layer.cpp` | Filter by tag |
 
 ### Pulling upstream
