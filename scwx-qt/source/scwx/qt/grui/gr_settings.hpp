@@ -73,6 +73,25 @@ public:
    [[nodiscard]] settings::SettingsVariable<std::int64_t>&
    chaser_trail_minutes() const;
 
+   // Average speed along a straight line, for the intercept tool
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   intercept_drive_mph() const;
+   // How long before the storm to be at the meeting point
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   intercept_lead_minutes() const;
+   // Track the rotation of a storm, not the middle of its rain and hail
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   intercept_use_rotation() const;
+   // Towns in the storm update: how far to the side of the path, and how far
+   // ahead
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   storm_town_miles() const;
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   storm_town_minutes() const;
+   // Key that copies the storm update. Read at startup.
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   storm_update_key() const;
+
    bool Shutdown();
 
    static GrSettings& Instance();

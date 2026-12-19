@@ -2,7 +2,47 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
-## Milestone 3: chasers from Spotter Network (waiting for a test on the real PC)
+## Milestone 4: intercept tool and storm updates (tried on the real PC)
+
+Added:
+
+- Intercept window (toolbar button or Chasers menu). Pick who is driving, or a
+  point on the map, and a storm. It shows distance, direction, where to go, when
+  you get there and when the storm does, and how close the storm comes if you
+  stay put.
+- Storms from the radar's own tracking, as rings on the map and as a list with
+  motion, rotation and hail. The selected one gets a track with times.
+- It follows the rotation of a storm when the radar finds one, not the middle of
+  the storm. That can be turned off.
+- Mark your own spot on a storm, such as the hook, and set the motion by hand.
+- Storm update text with location, motion, towns with times, warnings, hail and
+  rotation. F9 copies it. The key is `storm_update_key` under `gr` in
+  `settings.json`. How far and how long to look for towns is in the Chasers menu.
+- Works with past events too, from a point on the map.
+
+Changed:
+
+- The Active Warnings window shows what was active at the time on screen when
+  looking at a past event.
+- Warnings for a past event download several at a time.
+
+Limits:
+
+- All of it is an estimate. Lines are straight, roads are not counted, and storms
+  turn and change speed.
+- Storms and rotation are as old as the last finished radar scan. Both are moved
+  ahead to the present.
+- The list is for the radar on screen only.
+- Radar hail sizes are only there for live radar. For past events the size comes
+  from the warning.
+- Warnings for a past outbreak can take a few minutes to load, and the archive server
+  sometimes fails. Choosing the time again tries once more. Until then the text
+  says "Warnings: not loaded".
+- For a past event, the Active Warnings window names each warning by its last
+  message. One that was an emergency for a while can show as confirmed. The storm
+  update text uses the message from the time on screen.
+
+## Milestone 3: chasers from Spotter Network (tried on the real PC)
 
 Added:
 

@@ -1,21 +1,19 @@
 #include <scwx/qt/grui/gr_chaser_layer.hpp>
 #include <scwx/qt/grui/gr_chaser_manager.hpp>
+#include <scwx/qt/grui/gr_map_projection.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/manager/timeline_manager.hpp>
 #include <scwx/qt/types/event_types.hpp>
-#include <scwx/qt/util/maplibre.hpp>
 #include <scwx/qt/util/tooltip.hpp>
 #include <scwx/util/logger.hpp>
 #include <scwx/util/time.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <unordered_map>
 
 #include <fmt/format.h>
 #include <imgui.h>
-#include <mbgl/util/constants.hpp>
 #include <QMouseEvent>
 
 namespace scwx::qt::grui
@@ -79,21 +77,12 @@ class ChaserLayer::Impl
 public:
    explicit Impl(ChaserLayer* self) : self_ {self} {}
 
-   void UpdateProjection(const QMapLibre::CustomLayerRenderParameters& params);
-   [[nodiscard]] ImVec2 Project(double latitude, double longitude) const;
-   [[nodiscard]] bool   IsOnScreen(const ImVec2& point, float margin) const;
-
    void DrawChaser(ImDrawList*            drawList,
                    const spotter::Chaser& chaser,
                    bool                   onTeam,
                    bool                   dim);
    void DrawTrail(ImDrawList* drawList, const spotter::Chaser& chaser) const;
    void DrawReport(ImDrawList* drawList, const spotter::Report& report);
-
-   static void DrawShadowedText(ImDrawList*        drawList,
-                                const ImVec2&      position,
-                                ImU32              color,
-                                const std::string& text);
 
    [[nodiscard]] std::string GetHoverText(const Target& target) const;
    [[nodiscard]] bool        IsArchive() const;
@@ -104,13 +93,7 @@ public:
    std::shared_ptr<manager::TimelineManager> timelineManager_ {
       manager::TimelineManager::Instance()};
 
-   glm::vec2 mapCenter_ {};
-   double    mapScale_ {1.0};
-   double    bearingCos_ {1.0};
-   double    bearingSin_ {0.0};
-   float     halfWidth_ {};
-   float     halfHeight_ {};
-
+   MapProjection       projection_ {};
    std::vector<Target> targets_ {}; // In drawing order
 
    // The map keeps only a weak reference to the one in use
@@ -142,40 +125,6 @@ void ChaserLayer::Deinitialize()
    DrawLayer::Deinitialize();
 }
 
-void ChaserLayer::Impl::UpdateProjection(
-   const QMapLibre::CustomLayerRenderParameters& params)
-{
-   static constexpr double kRadians_ = std::numbers::pi / 180.0;
-
-   mapCenter_ = util::maplibre::LatLongToScreenCoordinate(
-      {params.latitude, params.longitude});
-   mapScale_ = std::pow(2.0, params.zoom) * mbgl::util::tileSize_D /
-               mbgl::util::DEGREES_MAX;
-   bearingCos_ = std::cos(params.bearing * kRadians_);
-   bearingSin_ = std::sin(params.bearing * kRadians_);
-   halfWidth_  = static_cast<float>(params.width / 2.0);
-   halfHeight_ = static_cast<float>(params.height / 2.0);
-}
-
-ImVec2 ChaserLayer::Impl::Project(double latitude, double longitude) const
-{
-   const glm::vec2 point =
-      util::maplibre::LatLongToScreenCoordinate({latitude, longitude}) -
-      mapCenter_;
-   const double x = point.x * mapScale_;
-   const double y = point.y * mapScale_;
-
-   // The map counts up from the bottom, the screen down from the top
-   return {halfWidth_ + static_cast<float>(x * bearingCos_ - y * bearingSin_),
-           halfHeight_ - static_cast<float>(x * bearingSin_ + y * bearingCos_)};
-}
-
-bool ChaserLayer::Impl::IsOnScreen(const ImVec2& point, float margin) const
-{
-   return point.x > -margin && point.x < halfWidth_ * 2.0f + margin &&
-          point.y > -margin && point.y < halfHeight_ * 2.0f + margin;
-}
-
 bool ChaserLayer::Impl::IsArchive() const
 {
    // Where chasers are now says nothing about an old event
@@ -198,7 +147,7 @@ void ChaserLayer::Render(const std::shared_ptr<map::MapContext>& mapContext,
       return;
    }
 
-   p->UpdateProjection(params);
+   p->projection_.Update(params);
 
    ImGuiFrameStart(mapContext);
 
@@ -273,7 +222,8 @@ void ChaserLayer::Impl::DrawTrail(ImDrawList*            drawList,
    {
       if (point.time_ >= oldest)
       {
-         points.push_back(Project(point.latitude_, point.longitude_));
+         points.push_back(
+            projection_.Project({point.latitude_, point.longitude_}));
       }
    }
 
@@ -306,9 +256,10 @@ void ChaserLayer::Impl::DrawChaser(ImDrawList*            drawList,
    static constexpr float kLabelMargin_ = 200.0f;
 
    const spotter::Position& position = chaser.position_;
-   const ImVec2 point = Project(position.latitude_, position.longitude_);
+   const ImVec2             point =
+      projection_.Project({position.latitude_, position.longitude_});
 
-   if (!IsOnScreen(point, kLabelMargin_))
+   if (!projection_.IsOnScreen(point, kLabelMargin_))
    {
       return;
    }
@@ -327,21 +278,12 @@ void ChaserLayer::Impl::DrawChaser(ImDrawList*            drawList,
    if (!stale && chaser.heading_.has_value() &&
        chaser.speedMph_.value_or(0.0) >= kMovingMph_)
    {
-      static constexpr double kRadians_ = std::numbers::pi / 180.0;
-
       // Past the ring around the selected chaser
       const float base      = radius + (onTeam ? 6.5f : 1.0f);
       const float tipLength = base + (onTeam ? 11.0f : 6.0f);
       const float halfWidth = onTeam ? 5.5f : 3.0f;
 
-      const double angle = *chaser.heading_ * kRadians_;
-      // Turned with the map
-      const double east  = std::sin(angle);
-      const double north = std::cos(angle);
-      const auto   dx =
-         static_cast<float>(east * bearingCos_ - north * bearingSin_);
-      const auto dy =
-         static_cast<float>(-(east * bearingSin_ + north * bearingCos_));
+      const auto [dx, dy] = projection_.GetDirection(*chaser.heading_);
 
       const ImVec2 tip {point.x + dx * tipLength, point.y + dy * tipLength};
       const ImVec2 left {point.x + dx * base - dy * halfWidth,
@@ -390,7 +332,7 @@ void ChaserLayer::Impl::DrawChaser(ImDrawList*            drawList,
                        {point.x + labelOffset,
                         point.y - ImGui::GetFontSize() * 0.5f},
                        stale ? kStaleColor_ : kWhite_,
-                       label);
+                       label.c_str());
    }
 
    targets_.push_back({.position_ = point,
@@ -404,8 +346,9 @@ void ChaserLayer::Impl::DrawReport(ImDrawList*            drawList,
 {
    static constexpr float kHalfSize_ = 8.0f;
 
-   const ImVec2 point = Project(report.latitude_, report.longitude_);
-   if (!IsOnScreen(point, kHalfSize_))
+   const ImVec2 point =
+      projection_.Project({report.latitude_, report.longitude_});
+   if (!projection_.IsOnScreen(point, kHalfSize_))
    {
       return;
    }
@@ -426,23 +369,6 @@ void ChaserLayer::Impl::DrawReport(ImDrawList*            drawList,
                        .radius_   = kHalfSize_ + 2.0f,
                        .isReport_ = true,
                        .id_       = report.id_});
-}
-
-void ChaserLayer::Impl::DrawShadowedText(ImDrawList*        drawList,
-                                         const ImVec2&      position,
-                                         ImU32              color,
-                                         const std::string& text)
-{
-   for (const ImVec2& offset : {ImVec2 {-1.0f, 0.0f},
-                                ImVec2 {1.0f, 0.0f},
-                                ImVec2 {0.0f, -1.0f},
-                                ImVec2 {0.0f, 1.0f}})
-   {
-      drawList->AddText({position.x + offset.x, position.y + offset.y},
-                        kOutlineColor_,
-                        text.c_str());
-   }
-   drawList->AddText(position, color, text.c_str());
 }
 
 std::string ChaserLayer::Impl::GetHoverText(const Target& target) const

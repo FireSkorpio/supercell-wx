@@ -76,6 +76,7 @@ panels show which layer, and the opacity. It is saved in `layers.json`.
 | Product name, time, compass, active panel outline | `map/overlay_layer.cpp` |
 | Drawing and measuring | `map/map_annotation_layer.cpp` |
 | Chasers and spotter reports (ours, not in the layer list) | `grui/gr_chaser_layer.cpp` |
+| Storms, the selected track and the intercept (ours, not in the layer list) | `grui/gr_storm_layer.cpp` |
 
 A new kind of layer copies the pattern in `map/draw_layer.cpp`, then gets an entry in
 `types/layer_types.hpp` and a case in `MapWidgetImpl::AddLayer`.
@@ -112,6 +113,18 @@ Spotter Network does not go through placefiles.
    `grui/gr_main_ui.cpp` moves the map.
 
 The first two have no Qt in them and are tested in `test/source/scwx/spotter/`.
+
+## Storms and the intercept tool
+
+1. `wxdata/.../storm/storm_cells.cpp` reads storms, rotation and hail from the Level 3 tables.
+2. `wxdata/.../storm/storm_math.cpp` has the motion and intercept math, `town_list.cpp` the towns, and
+   `storm_update.cpp` writes the text.
+3. `grui/gr_storm_manager.cpp` gets the products through `RadarProductManager`, for the live time or a past
+   one. It holds the selected storm, finds it again after a radar change, and collects its warnings.
+4. `grui/gr_storm_layer.cpp` draws it and `grui/gr_intercept_panel.cpp` is the window.
+
+Products are only downloaded while the window is open or a storm is selected. The first two have no Qt in them
+and are tested in `test/source/scwx/storm/`.
 
 ## Color tables
 
@@ -156,6 +169,7 @@ uses it for GR placefiles in `wxdata`.) The rules:
 | Dark look and GR-style layout | `main/main_window.cpp`, `main/theme.cpp`, `manager/settings_manager.cpp`, `map/map_widget.*`, `map/map_provider.cpp`, `map/overlay_layer.cpp`, `scwx-qt.cmake` | Start our interface, apply the dark theme, save our settings, read values under the cursor |
 | Level 2 extras (storm relative velocity, dealiasing, rotation) | `map/map_widget.cpp`, `view/level2_product_view.cpp` | Let a panel show a product we compute ourselves |
 | Chasers | `main/main_window.cpp`, `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Change the radar while following, add the layer |
+| Storms and intercept | `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Add the layer, build in the town list |
 | New map layers (lightning and others) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |
 | Warning options (confirmed and emergency on their own) | `map/alert_layer.cpp` | Filter by tag |
 

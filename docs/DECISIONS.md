@@ -37,6 +37,42 @@ Upstream saves that list to `layers.json` and reads it back strictly. Keeping ou
 layer out means the file still works with the original app. It is turned on and
 off from the Chasers menu.
 
+## Storms come from the radar's own products
+
+Tracks (NST), rotation (NMD) and hail (NHI) are Level 3 products that the radar
+computes itself. The app does not guess storms from the picture. NHI is no longer
+in the AWS archive, so past events have no radar hail size.
+
+## Rotation is placed at three quarters of the scan
+
+The rotation list carries the start time of the scan, but shows where the rotation
+was at the last low sweep. Taking the start time put the Barnsdall, OK tornado of
+2024-05-06 about 4 miles ahead of its real place. Checked against the velocity data
+of KINX on that day and KDGX on 2023-03-25, the positions fit 70 to 80 percent of
+the way through the scan. The middle of a storm fits the start of the scan within
+about a minute, so it is left there.
+
+## The meeting point is ahead of the storm
+
+The default is 15 minutes early, at 45 mph in a straight line. The line may still
+pass close to the storm, and then the window says so. There is no road routing.
+
+## Motion: by hand, then radar, then warning
+
+A motion set by hand always wins. New storms have none from the radar until the
+second scan, so the motion in a warning for that spot is used until then.
+
+## Towns come from the Census Bureau
+
+`scwx-qt/res/fork/towns.csv` is made by `tools/fork/make_towns.py` from the 2024
+Gazetteer and population files. It is US government data in the public domain. It
+is built in, so it works without a connection.
+
+## "Not loaded" is not "none"
+
+The update text only says that there are no warnings for a spot after warnings from
+around that time were loaded.
+
 ## Our layout lives in `scwx-qt/source/scwx/qt/grui/`
 
 The folder is not called `gr`, because upstream already has a `scwx::gr`
