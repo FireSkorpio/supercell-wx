@@ -34,6 +34,11 @@ namespace scwx::qt::gl
 class GlContext;
 }
 
+namespace scwx::qt::view
+{
+class RadarProductView;
+}
+
 namespace scwx::qt::map
 {
 
@@ -66,6 +71,9 @@ public:
    [[nodiscard]] std::string               GetRadarProductName() const;
    [[nodiscard]] std::shared_ptr<config::RadarSite> GetRadarSite() const;
    [[nodiscard]] bool GetRadarWireframeEnabled() const;
+   // FORK: read values for the status bar and Product/Tilt panel
+   [[nodiscard]] std::shared_ptr<view::RadarProductView>
+   radar_product_view() const;
    [[nodiscard]] std::chrono::system_clock::time_point GetSelectedTime() const;
    [[nodiscard]] bool          GetSmoothingEnabled() const;
    [[nodiscard]] std::uint16_t GetVcp() const;

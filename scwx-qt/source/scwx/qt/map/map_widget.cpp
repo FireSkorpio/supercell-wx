@@ -1363,6 +1363,11 @@ void MapWidget::SelectTime(std::chrono::system_clock::time_point time)
    }
 }
 
+std::shared_ptr<view::RadarProductView> MapWidget::radar_product_view() const
+{
+   return p->context_->radar_product_view();
+}
+
 void MapWidget::SetActive(bool isActive)
 {
    p->context_->settings().isActive_ = isActive;
@@ -1385,6 +1390,15 @@ void MapWidget::SetAutoRefresh(bool enabled)
             radarProductView->GetRadarProductGroup(),
             radarProductView->GetRadarProductName(),
             true,
+            p->uuid_);
+      }
+      // FORK: let go of the download, so Stop polling really stops it
+      else if (!p->autoRefreshEnabled_ && radarProductView != nullptr)
+      {
+         p->radarProductManager_->EnableRefresh(
+            radarProductView->GetRadarProductGroup(),
+            radarProductView->GetRadarProductName(),
+            false,
             p->uuid_);
       }
 

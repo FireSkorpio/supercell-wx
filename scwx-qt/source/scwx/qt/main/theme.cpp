@@ -1,6 +1,7 @@
 #include <scwx/qt/main/theme.hpp>
 #include <scwx/qt/main/theme_internal.hpp>
 
+#include <scwx/qt/grui/gr_theme.hpp> // FORK: dark GR theme
 #include <scwx/qt/settings/general_settings.hpp>
 #include <scwx/qt/types/qt_types.hpp>
 #include <scwx/util/logger.hpp>
@@ -205,6 +206,8 @@ static void ApplyThemeImpl()
          QApplication::setPalette(QPalette {});
       }
    }
+
+   grui::ApplyThemeOverride(); // FORK: dark GR theme goes on top
 
    RefreshApplicationWidgets();
 }

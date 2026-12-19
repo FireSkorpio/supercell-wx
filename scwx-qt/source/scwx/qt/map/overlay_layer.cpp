@@ -7,6 +7,7 @@
 #include <scwx/qt/manager/resource_manager.hpp>
 #include <scwx/qt/map/map_settings.hpp>
 #include <scwx/qt/map/overlay_layer.hpp>
+#include <scwx/qt/grui/gr_settings.hpp> // FORK: active panel outline
 #include <scwx/qt/settings/general_settings.hpp>
 #include <scwx/qt/types/texture_types.hpp>
 #include <scwx/qt/view/overlay_product_view.hpp>
@@ -407,10 +408,12 @@ void OverlayLayer::Render(const std::shared_ptr<MapContext>& mapContext,
    }
 
    // Active Box
-   p->activeBoxOuter_->SetVisible(settings.isActive_ &&
-                                  !mapContext->screen_capture());
-   p->activeBoxInner_->SetVisible(settings.isActive_ &&
-                                  !mapContext->screen_capture());
+   // FORK: the outline can be turned off from the toolbar
+   const bool showActiveBox =
+      settings.isActive_ && !mapContext->screen_capture() &&
+      grui::GrSettings::Instance().panel_outline().GetStagedOrValue();
+   p->activeBoxOuter_->SetVisible(showActiveBox);
+   p->activeBoxInner_->SetVisible(showActiveBox);
    if (settings.isActive_)
    {
       p->activeBoxOuter_->SetSize(params.width, params.height);
