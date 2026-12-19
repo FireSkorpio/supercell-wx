@@ -3,6 +3,7 @@
 #include <scwx/qt/grui/gr_chaser_manager.hpp>
 #include <scwx/qt/grui/gr_chasers_panel.hpp>
 #include <scwx/qt/grui/gr_intercept_panel.hpp>
+#include <scwx/qt/grui/gr_panel_link.hpp>
 #include <scwx/qt/grui/gr_product_panel.hpp>
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/grui/gr_readout.hpp>
@@ -129,6 +130,9 @@ static const QString kReports {
 static const QString kPrecipType {"<path d='M3 3.5h10M8 3.5V13'/>"};
 static const QString kOutline {
    "<rect x='2.5' y='2.5' width='11' height='11' rx='1'/>"};
+static const QString kLinkPanels {
+   "<path d='M7 9.2a2.6 2.6 0 0 0 3.8.2l2-2a2.6 2.6 0 0 0-3.7-3.7L8 4.8'/>"
+   "<path d='M9 6.8a2.6 2.6 0 0 0-3.8-.2l-2 2a2.6 2.6 0 0 0 3.7 3.7L8 11.2'/>"};
 static const QString kCopy {
    "<rect x='5' y='5' width='9' height='9' rx='1.5'/>"
    "<path d='M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 "
@@ -219,7 +223,7 @@ class MainUi::Impl
 {
 public:
    explicit Impl(MainUi* self, MainUiHost host) :
-       self_ {self}, host_ {std::move(host)}
+       self_ {self}, host_ {std::move(host)}, panelLink_ {host_}
    {
    }
    ~Impl() = default;
@@ -313,6 +317,17 @@ public:
 
    QAction* AddTool(const QString&            shapes,
                     const QString&            text,
+                    const QString&            description,
+                    std::function<void(bool)> handler,
+                    bool                      checkable = false)
+   {
+      QAction* action = AddTool(shapes, text, std::move(handler), checkable);
+      action->setToolTip(MakeToolTip(text, description));
+      return action;
+   }
+
+   QAction* AddTool(const QString&            shapes,
+                    const QString&            text,
                     std::function<void(bool)> handler,
                     bool                      checkable = false)
    {
@@ -323,10 +338,13 @@ public:
       return action;
    }
 
-   QAction* AddToolNotBuilt(const QString& shapes, const QString& text)
+   QAction* AddToolNotBuilt(const QString& shapes,
+                            const QString& text,
+                            const QString& description)
    {
       QAction* action = toolBar_->addAction(MakeIcon(shapes), text);
-      action->setToolTip(QObject::tr("%1 (not built yet)").arg(text));
+      action->setToolTip(MakeToolTip(
+         QObject::tr("%1 (not built yet)").arg(text), description));
       action->setEnabled(false);
       return action;
    }
@@ -349,6 +367,7 @@ public:
 
    MainUi*    self_;
    MainUiHost host_;
+   PanelLink  panelLink_;
 
    std::shared_ptr<model::LayerModel> layerModel_ {
       model::LayerModel::Instance()};
@@ -372,6 +391,7 @@ public:
    QAction* refreshAction_ {nullptr};
    QAction* playAction_ {nullptr};
    QAction* smoothingAction_ {nullptr};
+   QAction* linkPanelsAction_ {nullptr};
    QAction* smoothingMenuAction_ {nullptr};
    QAction* showRadarAction_ {nullptr};
    QAction* chasersAction_ {nullptr};
@@ -515,10 +535,17 @@ void MainUi::UpdateCursor(const common::Coordinate& coordinate)
    }
 }
 
+const PanelLink& MainUi::panel_link() const
+{
+   return p->panelLink_;
+}
+
 void MainUi::Impl::BuildPanels()
 {
    QMainWindow* window = host_.window_;
 
+   // Hover labels also while another window is in use
+   window->setAttribute(Qt::WA_AlwaysShowToolTips);
    window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
 
    productPanel_ = new ProductPanel(window);
@@ -659,9 +686,11 @@ void MainUi::Impl::BuildToolBar()
    // Polling
    startPollingAction_ = AddTool(icon::kStartPolling,
                                  tr("Start polling for new data"),
+      tr("Checks for new scans on its own."),
                                  [this](bool) { SetPolling(true); });
    refreshAction_      = AddTool(icon::kRefresh,
                             tr("Check for new data now"),
+      tr("Asks for the latest scan right away."),
                             [this](bool)
                             {
                                SetPolling(false);
@@ -669,6 +698,7 @@ void MainUi::Impl::BuildToolBar()
                             });
    stopPollingAction_  = AddTool(icon::kStopPolling,
                                 tr("Stop polling for new data"),
+      tr("The picture stays as it is until you start again."),
                                 [this](bool) { SetPolling(false); });
    toolBar_->addSeparator();
 
@@ -698,8 +728,10 @@ void MainUi::Impl::BuildToolBar()
       AddTool(icon::kPan, tr("Pan the map"), [](bool) {}, true);
    mouseModes->addAction(panAction);
    panAction->setChecked(true);
-   AddToolNotBuilt(icon::kCrossSection, tr("Cross section"));
-   AddToolNotBuilt(icon::kVolume, tr("3D volume"));
+   AddToolNotBuilt(icon::kCrossSection, tr("Cross section"),
+      tr("A side view of a storm along a line you draw."));
+   AddToolNotBuilt(icon::kVolume, tr("3D volume"),
+      tr("The storm in three dimensions."));
    toolBar_->addSeparator();
 
    AddTool(
@@ -708,13 +740,16 @@ void MainUi::Impl::BuildToolBar()
       icon::kZoomOut, tr("Zoom out"), [this](bool) { Zoom(-kZoomStep_); });
    AddTool(icon::kZoomReset,
            tr("Center on the radar"),
+      tr("Goes back to the radar of the active panel at the normal zoom."),
            [this](bool) { ResetZoom(); });
    toolBar_->addSeparator();
 
-   AddToolNotBuilt(icon::kStormMotion, tr("Set the storm motion"));
+   AddToolNotBuilt(icon::kStormMotion, tr("Set the storm motion"),
+      tr("Direction and speed used for storm relative velocity."));
    smoothingAction_ = AddTool(
       icon::kSmoothing,
       tr("Smoothing"),
+      tr("Blends the radar pixels. Off shows the data as it came."),
       [this](bool checked)
       {
          if (auto* box = Find<QCheckBox>("smoothRadarDataCheckBox");
@@ -724,34 +759,41 @@ void MainUi::Impl::BuildToolBar()
          }
       },
       true);
-   AddToolNotBuilt(icon::kDealias, tr("Dealias velocity"));
+   AddToolNotBuilt(icon::kDealias, tr("Dealias velocity"),
+      tr("Fixes velocity that wraps around to the wrong color when the wind is too fast for the radar."));
    toolBar_->addSeparator();
 
    showRadarAction_ = AddTool(
       icon::kRadar,
       tr("Show radar"),
+      tr("Hides or shows the radar picture. The map and warnings stay."),
       [this](bool checked)
       {
          layerModel_->SetLayerDisplayed(
             types::LayerType::Radar, std::monostate {}, checked);
       },
       true);
-   AddToolNotBuilt(icon::kHail, tr("Hail icons"));
-   AddToolNotBuilt(icon::kRotation, tr("Rotation icons"));
+   AddToolNotBuilt(icon::kHail, tr("Hail icons"),
+      tr("Marks storms that likely have hail."));
+   AddToolNotBuilt(icon::kRotation, tr("Rotation icons"),
+      tr("Marks storms with rotation, and tornado signatures."));
    reportsAction_ = AddTool(
       icon::kReports,
       tr("Storm reports from Spotter Network"),
+      tr("What spotters reported, such as hail, wind or a tornado."),
       [this](bool checked)
       {
          GrSettings::Instance().chaser_reports().StageValue(checked);
          chaserManager_->Refresh();
       },
       true);
-   AddToolNotBuilt(icon::kPrecipType, tr("Color by precipitation type (T)"));
+   AddToolNotBuilt(icon::kPrecipType, tr("Color by precipitation type (T)"),
+      tr("Different colors for rain, snow and ice."));
 
    QAction* outlineAction = AddTool(
       icon::kOutline,
       tr("Outline the active panel"),
+      tr("A white line around the panel that the buttons work on."),
       [this](bool checked)
       {
          GrSettings::Instance().panel_outline().StageValue(checked);
@@ -763,6 +805,25 @@ void MainUi::Impl::BuildToolBar()
       true);
    outlineAction->setChecked(
       GrSettings::Instance().panel_outline().GetStagedOrValue());
+
+   linkPanelsAction_ = AddTool(
+      icon::kLinkPanels,
+      tr("Link panels"),
+      tr("Tilt, smoothing, threshold and map style change on all panels "
+         "together. Each panel keeps its own product."),
+      [](bool) {},
+      true);
+   linkPanelsAction_->setChecked(PanelLink::enabled());
+   linkPanelsAction_->setIconVisibleInMenu(false);
+   connect(linkPanelsAction_,
+           &QAction::toggled,
+           self_,
+           [this](bool checked)
+           {
+              GrSettings::Instance().link_panels().StageValue(checked);
+              panelLink_.MirrorAll();
+              self_->Refresh();
+           });
    toolBar_->addSeparator();
 
    const auto trigger = [this](const char* name)
@@ -775,22 +836,27 @@ void MainUi::Impl::BuildToolBar()
          }
       };
    };
-   AddTool(icon::kCopy, tr("Copy image"), trigger("actionScreenCaptureCopy"));
+   AddTool(icon::kCopy, tr("Copy image"),
+      tr("Copies the map, ready to paste."), trigger("actionScreenCaptureCopy"));
    AddTool(
-      icon::kSave, tr("Save image"), trigger("actionScreenCaptureSaveImage"));
+      icon::kSave, tr("Save image"),
+      tr("Saves the map as a picture."), trigger("actionScreenCaptureSaveImage"));
    stormTracksAction_ = AddTool(
       icon::kStormTracks,
       tr("Storm tracks"),
+      tr("Where the radar's tracked storms came from and where they are going."),
       [this](bool checked) { SetStormTracks(checked); },
       true);
    chasersAction_ = AddTool(
       icon::kChasers,
       tr("Chasers"),
+      tr("Spotter Network positions on the map. Click one to select it."),
       [this](bool checked) { chaserManager_->SetEnabled(checked); },
       true);
    interceptAction_ = AddTool(
       icon::kIntercept,
       tr("Intercept"),
+      tr("Opens the window that works out where to meet a storm and writes the storm update."),
       [this](bool checked)
       {
          interceptPanel_->setVisible(checked);
@@ -802,6 +868,7 @@ void MainUi::Impl::BuildToolBar()
       true);
    AddTool(icon::kPlacefile,
            tr("Placefile Manager"),
+      tr("Adds and removes placefiles, which are extra map layers from the web."),
            trigger("actionPlacefileManager"));
 
    auto* spacer = new QWidget(toolBar_);
@@ -831,7 +898,10 @@ void MainUi::Impl::BuildToolBar()
 
       if (toggle.phenomenon_.has_value())
       {
-         checkBox->setToolTip(tr(toggle.name_));
+         checkBox->setToolTip(MakeToolTip(
+            tr(toggle.name_),
+            tr("Shows or hides them on the map. The number is how many are in "
+               "the Active Warnings list.")));
          connect(checkBox,
                  &QCheckBox::clicked,
                  self_,
@@ -1203,6 +1273,7 @@ void MainUi::Impl::AddLevel3Products(QMenu*                        menu,
                       host_.selectProduct_(host_.activeMap_(),
                                            common::RadarProductGroup::Level3,
                                            awipsId);
+                      panelLink_.MirrorTilt({.awipsId_ = awipsId});
                    })
             ->setChecked(awipsId == current);
          ++tilt;
@@ -1422,6 +1493,8 @@ void MainUi::Impl::BuildPanelsMenu(QMenu* menu)
    }
    menu->addSeparator();
 
+   linkPanelsAction_->setText(tr("&Link Panels"));
+   menu->addAction(linkPanelsAction_);
    AddExisting(menu, "actionPanesMatchMapStyle");
    AddExisting(menu, "actionPanesLinkColumnWidth");
    AddExisting(menu, "actionPanesLinkColumnHeight");
@@ -1710,9 +1783,10 @@ void MainUi::Impl::BuildStatusBar()
    {
       auto* label = new QLabel(contents);
       label->setFont(font);
-      label->setToolTip(toolTip);
+      label->setToolTip(MakeToolTip(toolTip));
       label->setStyleSheet(
-         QStringLiteral("color: %1; padding: 0 9px; border-right: 1px solid %2;")
+         QStringLiteral(".QLabel { color: %1; padding: 0 9px; border-right: 1px "
+                        "solid %2; }")
             .arg(textColor, color::kBorder));
       // Fixed width keeps the bar from shifting as the mouse moves
       static constexpr int kPadding_ = 22;
@@ -1739,13 +1813,19 @@ void MainUi::Impl::BuildStatusBar()
 
    layout->addStretch(1);
 
-   for (const QString& name :
-        {QStringLiteral("AVSET --"), QStringLiteral("SAILS --")})
+   for (const auto& [name, toolTip] :
+        {std::pair {QStringLiteral("AVSET --"),
+                    tr("AVSET: the radar skips high tilts with nothing in them, "
+                       "so scans finish sooner (not built yet)")},
+         std::pair {QStringLiteral("SAILS --"),
+                    tr("SAILS: the radar repeats the lowest tilt during a scan "
+                       "(not built yet)")}})
    {
-      QLabel* label = addField(tr("Not built yet"), color::kDisabled, name);
+      QLabel* label = addField(toolTip, color::kDisabled, name);
       label->setText(name);
    }
-   pollingLabel_ = addField(tr("Whether new data is being checked for"),
+   pollingLabel_ = addField(tr("Polling: checking for new scans. Stopped: not checking. "
+                               "Archive: showing a past time."),
                             color::kGood,
                             QStringLiteral("\u25cf Polling"));
    timeLabel_ =
@@ -1813,7 +1893,8 @@ void MainUi::Impl::RefreshNow()
                           live_     ? tr("\u25cf Polling") :
                                       tr("\u25cf Archive"));
    pollingLabel_->setStyleSheet(
-      QStringLiteral("color: %1; padding: 0 9px; border-right: 1px solid %2;")
+      QStringLiteral(".QLabel { color: %1; padding: 0 9px; border-right: 1px "
+                        "solid %2; }")
          .arg(polling_ && live_ ? color::kGood : color::kAttention,
               color::kBorder));
 
@@ -1872,6 +1953,12 @@ void MainUi::Impl::ApplyPanelPreset(const PanelPreset& preset)
    const auto  maps = host_.maps_();
    QStringList missing {};
 
+   // Before the first change, because a changed panel has no tilt until its data
+   // arrives
+   map::MapWidget*           active = host_.activeMap_();
+   const std::optional<Tilt> sharedTilt =
+      (active != nullptr) ? panelLink_.GetSharedTilt(*active) : std::nullopt;
+
    for (std::size_t i = 0; i < preset.products_.size() && i < maps.size(); ++i)
    {
       const Product* product = FindProduct(preset.products_.at(i));
@@ -1880,6 +1967,10 @@ void MainUi::Impl::ApplyPanelPreset(const PanelPreset& preset)
       if (resolved.has_value())
       {
          host_.selectProduct_(maps.at(i), resolved->group_, resolved->name_);
+         if (sharedTilt.has_value())
+         {
+            panelLink_.SelectTilt(*maps.at(i), *sharedTilt);
+         }
       }
       else
       {
@@ -1915,10 +2006,15 @@ void MainUi::Impl::SelectProduct(const Product& product)
             resolved->group_ == common::RadarProductGroup::Level2;
          const std::optional<float> elevation =
             keepTilt ? map->GetElevation() : std::nullopt;
+         const std::optional<Tilt> sharedTilt = panelLink_.GetSharedTilt(*map);
 
          host_.selectProduct_(map, resolved->group_, resolved->name_);
 
-         if (elevation.has_value())
+         if (sharedTilt.has_value())
+         {
+            panelLink_.SelectTilt(*map, *sharedTilt);
+         }
+         else if (elevation.has_value())
          {
             host_.selectElevation_(map, *elevation);
          }
@@ -1943,6 +2039,7 @@ void MainUi::Impl::SelectTilt(const Tilt& tilt)
          host_.selectProduct_(
             map, common::RadarProductGroup::Level3, tilt.awipsId_);
       }
+      panelLink_.MirrorTilt(tilt);
    }
 
    self_->Refresh();
@@ -2026,6 +2123,7 @@ void MainUi::Impl::EditThreshold()
    settings::ProductSettings::Instance().set_color_table_threshold(
       map->GetRadarProductGroup(), map->GetRadarProductName(), threshold);
    map->SetColorTableThreshold(threshold);
+   panelLink_.MirrorDisplay();
 }
 
 void MainUi::Impl::Zoom(double delta)

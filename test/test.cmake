@@ -57,6 +57,7 @@ set(SRC_QT_UTIL_TESTS source/scwx/qt/util/q_file_input_stream.test.cpp
                       source/scwx/qt/util/geographic_lib.test.cpp
                       source/scwx/qt/util/network.test.cpp)
 set(SRC_TYPES_TESTS source/scwx/types/ondas_types.test.cpp)
+set(SRC_QT_GRUI_TESTS source/scwx/qt/grui/gr_panel_link.test.cpp) # FORK
 set(SRC_SPOTTER_TESTS source/scwx/spotter/spotter.test.cpp) # FORK
 set(SRC_STORM_TESTS source/scwx/storm/storm.test.cpp) # FORK
 set(SRC_UTIL_TESTS source/scwx/util/float.test.cpp
@@ -79,6 +80,7 @@ add_executable(wxtest ${SRC_MAIN}
                       ${SRC_PROVIDER_TESTS}
                       ${SRC_QT_CONFIG_TESTS}
                       ${SRC_QT_GL_TESTS}
+                      ${SRC_QT_GRUI_TESTS}
                       ${SRC_QT_MAIN_TESTS}
                       ${SRC_QT_MANAGER_TESTS}
                       ${SRC_QT_MAP_TESTS}

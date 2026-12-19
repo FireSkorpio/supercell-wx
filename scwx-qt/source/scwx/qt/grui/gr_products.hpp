@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace scwx::qt::grui
@@ -23,6 +24,7 @@ struct Product
    const char*                                name_;
    common::Level2Product                      level2_;
    std::optional<common::Level3ProductCategory> level3_;
+   const char* description_; // For hovering
 
    [[nodiscard]] bool built() const;
 };
@@ -54,6 +56,14 @@ const Product* GetActiveProduct(const map::MapWidget& map);
  */
 std::optional<ProductSelection> ResolveProduct(map::MapWidget& map,
                                                const Product&  product);
+
+/**
+ * Level 3 products of one kind, lowest tilt first. When two products have the
+ * same tilt, only the better one is listed.
+ */
+std::vector<std::string> MergeLevel3Tilts(
+   common::Level3ProductCategory                                    category,
+   const std::unordered_map<std::string, std::vector<std::string>>& available);
 
 /** The tilts available for the product shown by a map. */
 std::vector<Tilt> GetTilts(map::MapWidget& map);

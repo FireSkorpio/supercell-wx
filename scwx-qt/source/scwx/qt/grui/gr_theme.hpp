@@ -37,4 +37,10 @@ void ApplyThemeOverride();
  */
 QIcon MakeIcon(const QString& shapes);
 
+/** Hover label of one sentence. */
+QString MakeToolTip(const QString& text);
+
+/** Hover label: what something is called, and what it is or does. */
+QString MakeToolTip(const QString& name, const QString& description);
+
 } // namespace scwx::qt::grui

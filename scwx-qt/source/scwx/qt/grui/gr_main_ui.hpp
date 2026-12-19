@@ -1,5 +1,6 @@
 #pragma once
 
+#include <scwx/qt/grui/gr_panel_link.hpp>
 #include <scwx/common/geographic.hpp>
 #include <scwx/common/products.hpp>
 
@@ -77,6 +78,9 @@ public:
    void Refresh();
 
    void UpdateCursor(const common::Coordinate& coordinate);
+
+   /** For changes made outside of this interface, such as the Radar Toolbox. */
+   [[nodiscard]] const PanelLink& panel_link() const;
 
 private:
    class Impl;

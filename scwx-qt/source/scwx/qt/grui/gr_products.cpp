@@ -1,9 +1,11 @@
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/config/radar_site.hpp>
+#include <scwx/qt/grui/gr_panel_link.hpp>
 #include <scwx/qt/types/radar_site_types.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include <fmt/format.h>
 
@@ -14,39 +16,54 @@ using Level2 = common::Level2Product;
 using Level3 = common::Level3ProductCategory;
 
 static const std::vector<Product> kProducts_ {
-   {"BR", "Base Reflectivity", Level2::Reflectivity, Level3::Reflectivity},
-   {"BV", "Base Velocity", Level2::Velocity, Level3::Velocity},
+   {"BR", "Base Reflectivity", Level2::Reflectivity, Level3::Reflectivity,
+    "How much rain, snow or hail the beam hits. The usual radar picture."},
+   {"BV", "Base Velocity", Level2::Velocity, Level3::Velocity,
+    "How fast wind blows toward the radar (green) or away from it (red), with the default colors."},
    {"SRV",
     "Storm Relative Velocity",
     Level2::Unknown,
-    Level3::StormRelativeVelocity},
-   {"SW", "Spectrum Width", Level2::SpectrumWidth, Level3::SpectrumWidth},
-   {"ET", "Echo Tops", Level2::Unknown, Level3::EchoTops},
+    Level3::StormRelativeVelocity,
+    "Velocity with the storm's own motion taken out. Rotation is easier to see. Radars only send the lowest tilt."},
+   {"SW", "Spectrum Width", Level2::SpectrumWidth, Level3::SpectrumWidth,
+    "How mixed the wind speeds are in one spot. High values mean turbulence or noisy velocity."},
+   {"ET", "Echo Tops", Level2::Unknown, Level3::EchoTops,
+    "How high the storm reaches."},
    {"VIL",
     "Vertically Integrated Liquid",
     Level2::Unknown,
-    Level3::VerticallyIntegratedLiquid},
-   {"VILD", "VIL Density", Level2::Unknown, std::nullopt},
-   {"POSH", "Probability of Severe Hail", Level2::Unknown, std::nullopt},
-   {"MEHS", "Maximum Expected Hail Size", Level2::Unknown, std::nullopt},
-   {"NROT", "Normalized Rotation", Level2::Unknown, std::nullopt},
+    Level3::VerticallyIntegratedLiquid,
+    "How much water is in the whole column of the storm. High values can mean hail."},
+   {"VILD", "VIL Density", Level2::Unknown, std::nullopt,
+    "VIL divided by the height of the storm. Helps to spot large hail."},
+   {"POSH", "Probability of Severe Hail", Level2::Unknown, std::nullopt,
+    "The chance that a storm has severe hail."},
+   {"MEHS", "Maximum Expected Hail Size", Level2::Unknown, std::nullopt,
+    "The largest hail to expect from a storm."},
+   {"NROT", "Normalized Rotation", Level2::Unknown, std::nullopt,
+    "How strong rotation is, adjusted for the distance from the radar."},
    {"ZDR",
     "Differential Reflectivity",
     Level2::DifferentialReflectivity,
-    Level3::DifferentialReflectivity},
+    Level3::DifferentialReflectivity,
+    "The shape of what is falling. High for big flat raindrops, near zero for tumbling hail."},
    {"CC",
     "Correlation Coefficient",
     Level2::CorrelationCoefficient,
-    Level3::CorrelationCoefficient},
-   {"PHI", "Differential Phase", Level2::DifferentialPhase, std::nullopt},
+    Level3::CorrelationCoefficient,
+    "How alike everything in the beam is. A low spot in strong rotation can be tornado debris."},
+   {"PHI", "Differential Phase", Level2::DifferentialPhase, std::nullopt,
+    "How much rain slows the beam along its path. Mostly used to work out KDP."},
    {"KDP",
     "Specific Differential Phase",
     Level2::Unknown,
-    Level3::SpecificDifferentialPhase},
+    Level3::SpecificDifferentialPhase,
+    "Where the heavy rain is. Hail hardly affects it."},
    {"HCA",
     "Hydrometeor Classification",
     Level2::Unknown,
-    Level3::HydrometeorClassification}};
+    Level3::HydrometeorClassification,
+    "The radar's guess at what is falling, such as rain, hail or snow."}};
 
 bool Product::built() const
 {
@@ -128,6 +145,46 @@ std::optional<ProductSelection> ResolveProduct(map::MapWidget& map,
    return std::nullopt;
 }
 
+std::vector<std::string> MergeLevel3Tilts(
+   common::Level3ProductCategory                                    category,
+   const std::unordered_map<std::string, std::vector<std::string>>& available)
+{
+   std::map<float, std::string> tilts {};
+
+   for (const std::string& product :
+        common::GetLevel3ProductsByCategory(category))
+   {
+      const auto it = available.find(product);
+      if (it != available.cend())
+      {
+         for (const std::string& awipsId : it->second)
+         {
+            // Since 2023 radars only send the lowest storm relative tilt. The rest
+            // are listed because old files exist, and come up blank.
+            if (category == common::Level3ProductCategory::StormRelativeVelocity &&
+                awipsId != "N0S")
+            {
+               continue;
+            }
+
+            // The first product that has a tilt is the better one
+            if (const auto angle = GetLevel3TiltAngle(awipsId);
+                angle.has_value())
+            {
+               tilts.emplace(*angle, awipsId);
+            }
+         }
+      }
+   }
+
+   std::vector<std::string> awipsIds {};
+   for (const auto& [angle, awipsId] : tilts)
+   {
+      awipsIds.push_back(awipsId);
+   }
+   return awipsIds;
+}
+
 std::vector<Tilt> GetTilts(map::MapWidget& map)
 {
    // Tilts are repeated to a tenth of a degree
@@ -162,8 +219,15 @@ std::vector<Tilt> GetTilts(map::MapWidget& map)
          const auto productIt = categoryIt->second.find(product);
          if (productIt != categoryIt->second.cend())
          {
-            std::size_t number = 1;
-            for (const std::string& awipsId : productIt->second)
+            // Radars send the low velocity tilts in high resolution only, and
+            // the higher ones in standard resolution only
+            const auto  merged     = MergeLevel3Tilts(category, categoryIt->second);
+            const auto& awipsIds   = std::ranges::find(merged, name) !=
+                                         merged.cend() ?
+                                        merged :
+                                        productIt->second;
+            std::size_t number     = 1;
+            for (const std::string& awipsId : awipsIds)
             {
                tilts.push_back({.label_    = fmt::format("T{}", number++),
                                 .selected_ = (awipsId == name),

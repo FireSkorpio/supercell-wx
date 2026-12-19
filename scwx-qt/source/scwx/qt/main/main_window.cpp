@@ -2725,6 +2725,11 @@ void MainWindowImpl::ConnectMapSignals()
                if (mapWidget == activeMap_)
                {
                   UpdateMapStyle(mapStyle);
+                  // FORK: linked panels
+                  if (grUi_ != nullptr)
+                  {
+                     grUi_->panel_link().MirrorDisplay();
+                  }
                }
             }
             UpdateMatchMapStyleFromPanesState(true);
@@ -2990,6 +2995,11 @@ void MainWindowImpl::ConnectOtherSignals()
                }
             }
          }
+         // FORK: linked panels
+         if (grUi_ != nullptr)
+         {
+            grUi_->panel_link().MirrorDisplay();
+         }
          UpdateMatchMapStyleFromPanesState(true);
       });
    connect(
@@ -3008,8 +3018,18 @@ void MainWindowImpl::ConnectOtherSignals()
                smoothingEnabled);
          }
 
+         // FORK: linked panels. This also runs when the active panel changes,
+         // and then there is nothing to pass on.
+         const bool changed =
+            activeMap_->GetSmoothingEnabled() != smoothingEnabled;
+
          // Turn on smoothing
          activeMap_->SetSmoothingEnabled(smoothingEnabled);
+
+         if (changed && grUi_ != nullptr)
+         {
+            grUi_->panel_link().MirrorDisplay();
+         }
       });
    connect(mainWindow_->ui->trackLocationCheckBox,
            &QCheckBox::checkStateChanged,
@@ -3054,11 +3074,26 @@ void MainWindowImpl::ConnectOtherSignals()
       [&](common::RadarProductGroup group,
           const std::string&        productName,
           int16_t                   productCode)
-      { SelectRadarProduct(activeMap_, group, productName, productCode); });
+      {
+         SelectRadarProduct(activeMap_, group, productName, productCode);
+         // FORK: linked panels
+         if (grUi_ != nullptr)
+         {
+            grUi_->panel_link().MirrorTilt({.awipsId_ = productName});
+         }
+      });
    connect(level2SettingsWidget_,
            &ui::Level2SettingsWidget::ElevationSelected,
            mainWindow_,
-           [&](float elevation) { SelectElevation(activeMap_, elevation); });
+           [&](float elevation)
+           {
+              SelectElevation(activeMap_, elevation);
+              // FORK: linked panels
+              if (grUi_ != nullptr)
+              {
+                 grUi_->panel_link().MirrorTilt({.elevation_ = elevation});
+              }
+           });
    connect(
       level2SettingsWidget_,
       &ui::Level2SettingsWidget::ThresholdChanged,
@@ -3072,6 +3107,11 @@ void MainWindowImpl::ConnectOtherSignals()
                activeMap_->GetRadarProductName(),
                threshold);
             activeMap_->SetColorTableThreshold(threshold);
+            // FORK: linked panels
+            if (grUi_ != nullptr)
+            {
+               grUi_->panel_link().MirrorDisplay();
+            }
          }
       });
    connect(
@@ -3087,6 +3127,11 @@ void MainWindowImpl::ConnectOtherSignals()
                activeMap_->GetRadarProductName(),
                threshold);
             activeMap_->SetColorTableThreshold(threshold);
+            // FORK: linked panels
+            if (grUi_ != nullptr)
+            {
+               grUi_->panel_link().MirrorDisplay();
+            }
          }
       });
    connect(mainWindow_,
@@ -3438,9 +3483,20 @@ void MainWindowImpl::SelectRadarProduct(map::MapWidget*           mapWidget,
       UpdateRadarProductSettings();
    }
 
+   // FORK: a panel stays on the tilt of the linked panels
+   const auto linkedTilt =
+      (grUi_ != nullptr && group == common::RadarProductGroup::Level2) ?
+         grUi_->panel_link().GetSharedTilt(*mapWidget) :
+         std::nullopt;
+
    mapWidget->SelectRadarProduct(
       group, productName, productCode, selectedTime_);
    ApplyStoredColorTableThreshold(mapWidget);
+
+   if (linkedTilt.has_value())
+   {
+      grUi_->panel_link().SelectTilt(*mapWidget, *linkedTilt);
+   }
 
    if (mapWidget == activeMap_)
    {

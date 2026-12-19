@@ -82,6 +82,7 @@ InterceptPanel::InterceptPanel(QWidget* parent) :
    startBox_         = new QComboBox(contents);
    startBox_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
    startBox_->setMinimumContentsLength(1);
+   startBox_->setToolTip(tr("Who is driving to the storm"));
    pickStartButton_ =
       makeButton(tr("On map"), tr("Click a starting point on the map"));
    pickStartButton_->setCheckable(true);
@@ -99,6 +100,8 @@ InterceptPanel::InterceptPanel(QWidget* parent) :
             "the order of the radar."));
    stormList_->headerItem()->setToolTip(
       1, tr("Direction and speed in %1").arg(GetSpeedUnit()));
+   stormList_->headerItem()->setToolTip(
+      2, tr("Strongest reflectivity in the storm"));
    stormList_->headerItem()->setToolTip(
       3, tr("Rotational velocity near the ground, in knots"));
    stormList_->headerItem()->setToolTip(

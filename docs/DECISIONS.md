@@ -101,3 +101,10 @@ not swapped for another one silently.
 Upstream draws all tornado warnings as one layer, so they cannot be hidden
 separately yet. Their counts are separate. The TORR and TORE boxes stay disabled
 until that layer is split.
+
+## Linked panels follow what was changed, not what is on screen
+
+Link panels passes a change on at the moment it is made. Comparing the panels all
+the time would not work, because a panel may be on the closest tilt it has, and
+clicking such a panel would then move all the others. The angle of a Level 3 tilt
+comes from its name, checked against current files from several radars.

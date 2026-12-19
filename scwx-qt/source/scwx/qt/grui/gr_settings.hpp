@@ -34,6 +34,8 @@ public:
    [[nodiscard]] settings::SettingsVariable<bool>& dark_theme() const;
    // White outline around the active panel
    [[nodiscard]] settings::SettingsVariable<bool>& panel_outline() const;
+   // Tilt, smoothing, threshold and map style change on every panel at once
+   [[nodiscard]] settings::SettingsVariable<bool>& link_panels() const;
    [[nodiscard]] settings::SettingsVariable<bool>& warnings_window() const;
    // "x,y,width,height" inside the map area
    [[nodiscard]] settings::SettingsVariable<std::string>&

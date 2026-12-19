@@ -1,4 +1,5 @@
 #include <scwx/qt/grui/gr_product_panel.hpp>
+#include <scwx/qt/grui/gr_panel_link.hpp>
 #include <scwx/qt/config/radar_site.hpp>
 #include <scwx/qt/grui/gr_readout.hpp>
 #include <scwx/qt/grui/gr_theme.hpp>
@@ -6,6 +7,8 @@
 #include <scwx/util/time.hpp>
 
 #include <QFontDatabase>
+#include <unordered_map>
+
 #include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -53,6 +56,26 @@ static QPushButton* MakeButton(const QString& text, QWidget* parent)
    return button;
 }
 
+static QString GetValueToolTip(const std::string& name)
+{
+   static const std::unordered_map<std::string, const char*> kToolTips_ {
+      {"Site", "The radar this panel shows"},
+      {"VST", "When the radar made this scan"},
+      {"Prod", "The product, and whether it is Level 2 or Level 3 data"},
+      {"VCP",
+       "Volume coverage pattern: the set of tilts the radar scans. 12, 212 and "
+       "215 are for storms, 31 and 35 for clear air."},
+      {"SMV", "Storm motion, used for storm relative velocity (not built yet)"},
+      {"Tilt", "How far up the radar looks"},
+      {"Max", "Highest value in this scan"},
+      {"Min", "Lowest value in this scan"},
+      {"Az", "Direction from the radar to the cursor"},
+      {"Ran", "Distance from the radar to the cursor"}};
+
+   const auto it = kToolTips_.find(name);
+   return (it != kToolTips_.cend()) ? QObject::tr(it->second) : QString {};
+}
+
 ProductPanel::ProductPanel(QWidget* parent) :
     QDockWidget(tr("Product / Tilt"), parent)
 {
@@ -96,14 +119,19 @@ ProductPanel::ProductPanel(QWidget* parent) :
          auto*     label = new QLabel(QString::fromStdString(name), contents);
          auto*     value = new QLabel(kEmpty_, contents);
 
+         // Only the label. Its hover text would get the color too.
          label->setStyleSheet(
-            QStringLiteral("color: %1;").arg(color::kMuted));
+            QStringLiteral(".QLabel { color: %1; }").arg(color::kMuted));
          value->setFont(valueFont);
          value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
          grid->addWidget(label, row, 0);
          grid->addWidget(value, row, 1);
          values_.emplace(name, value);
+
+         const QString toolTip = MakeToolTip(GetValueToolTip(name));
+         label->setToolTip(toolTip);
+         value->setToolTip(toolTip);
       }
 
       layout->addLayout(grid);
@@ -115,7 +143,7 @@ ProductPanel::ProductPanel(QWidget* parent) :
 
    values_.at("SMV")->setText(tr("not built yet"));
    values_.at("SMV")->setStyleSheet(
-      QStringLiteral("color: %1;").arg(color::kDisabled));
+      QStringLiteral(".QLabel { color: %1; }").arg(color::kDisabled));
 
    addHeading(tr("PRODUCT"));
 
@@ -242,12 +270,13 @@ void ProductPanel::Update(map::MapWidget* map)
 
       button->setEnabled(available);
       button->setChecked(&product == active);
-      button->setToolTip(
+      button->setToolTip(MakeToolTip(
          !product.built() ?
             tr("%1 (not built yet)").arg(product.name_) :
          available ? QString {product.name_} :
                      tr("%1 (this radar is not sending it right now)")
-                        .arg(product.name_));
+                        .arg(product.name_),
+         product.description_));
    }
 
    UpdateTilts(map != nullptr ? GetTilts(*map) : std::vector<Tilt> {});
@@ -297,7 +326,22 @@ void ProductPanel::UpdateTilts(const std::vector<Tilt>& tilts)
       {
          button->setText(QString::fromStdString(tilts_.at(i).label_));
          button->setChecked(tilts_.at(i).selected_);
-         button->setToolTip(QString::fromStdString(tilts_.at(i).awipsId_));
+
+         const auto    angle = GetTiltAngle(tilts_.at(i));
+         const QString awipsId =
+            QString::fromStdString(tilts_.at(i).awipsId_);
+         const QString name =
+            !angle.has_value() ? tr("Tilt %1").arg(i + 1) :
+            awipsId.isEmpty() ?
+                                 tr("Tilt %1\u00b0").arg(*angle, 0, 'f', 1) :
+                                 tr("Tilt %1, about %2\u00b0")
+                                    .arg(i + 1)
+                                    .arg(*angle, 0, 'f', 1);
+         button->setToolTip(MakeToolTip(
+            awipsId.isEmpty() ? name :
+                                QStringLiteral("%1 (%2)").arg(name, awipsId),
+            tr("How far up the radar looks. A higher tilt shows a higher part "
+               "of the storm.")));
       }
    }
 
