@@ -37,6 +37,8 @@ QDockWidget::title { background: @panel; border-bottom: 1px solid @border; paddi
 QStatusBar { background: @panel; border-top: 1px solid @border; color: @muted; }
 QStatusBar::item { border: 0; }
 QHeaderView::section { background: @panel; color: @muted; border: 0; border-bottom: 1px solid @border; padding: 4px 8px; }
+QTreeView::indicator { width: 11px; height: 11px; border: 1px solid @muted; border-radius: 3px; }
+QTreeView::indicator:checked { background: @accent; border-color: @accent; }
 QToolTip { background: @toolbar; color: @text; border: 1px solid @border; padding: 4px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }

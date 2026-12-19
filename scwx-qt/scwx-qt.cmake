@@ -116,14 +116,20 @@ set(SRC_GL_DRAW source/scwx/qt/gl/draw/draw_item.cpp
                 source/scwx/qt/gl/draw/placefile_triangles.cpp
                 source/scwx/qt/gl/draw/rectangle.cpp)
 # FORK: our own interface code
-set(HDR_GR source/scwx/qt/grui/gr_main_ui.hpp
+set(HDR_GR source/scwx/qt/grui/gr_chaser_layer.hpp
+           source/scwx/qt/grui/gr_chaser_manager.hpp
+           source/scwx/qt/grui/gr_chasers_panel.hpp
+           source/scwx/qt/grui/gr_main_ui.hpp
            source/scwx/qt/grui/gr_product_panel.hpp
            source/scwx/qt/grui/gr_products.hpp
            source/scwx/qt/grui/gr_readout.hpp
            source/scwx/qt/grui/gr_settings.hpp
            source/scwx/qt/grui/gr_theme.hpp
            source/scwx/qt/grui/gr_warnings_window.hpp)
-set(SRC_GR source/scwx/qt/grui/gr_main_ui.cpp
+set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
+           source/scwx/qt/grui/gr_chaser_manager.cpp
+           source/scwx/qt/grui/gr_chasers_panel.cpp
+           source/scwx/qt/grui/gr_main_ui.cpp
            source/scwx/qt/grui/gr_product_panel.cpp
            source/scwx/qt/grui/gr_products.cpp
            source/scwx/qt/grui/gr_readout.cpp

@@ -42,6 +42,37 @@ public:
    [[nodiscard]] settings::SettingsVariable<std::int64_t>&
    first_run_version() const;
 
+   // Chasers and Spotter Network reports, and checking for them at all
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   chasers_enabled() const;
+   // Where positions come from. Read at startup.
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   chaser_server() const;
+   // Spotter numbers of the team, separated by commas
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   chaser_team() const;
+   // Chasers who are not on the team: "show", "dim" or "hide"
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   chaser_others() const;
+   // Names next to the team
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   chaser_names() const;
+   // Where the team has been
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   chaser_trails() const;
+   // Spotter Network storm reports on the map
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   chaser_reports() const;
+   // Change to the nearest radar while following
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   chaser_follow_radar() const;
+   // Positions older than this are marked as old
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   chaser_stale_minutes() const;
+   // Length of the trails
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   chaser_trail_minutes() const;
+
    bool Shutdown();
 
    static GrSettings& Instance();

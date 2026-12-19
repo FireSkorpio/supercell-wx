@@ -3866,7 +3866,8 @@ void MainWindowImpl::ConfigureGrUi()
       .selectElevation_ = [this](map::MapWidget* mapWidget, float elevation)
       { SelectElevation(mapWidget, elevation); },
       .applyGrid_ = [this](std::int64_t width, std::int64_t height)
-      { ApplyMapGridPreset(width, height); }});
+      { ApplyMapGridPreset(width, height); },
+      .radarSiteChanged_ = [this]() { UpdateRadarSite(); }});
 }
 
 void MainWindowImpl::UpdateRadarSite()
