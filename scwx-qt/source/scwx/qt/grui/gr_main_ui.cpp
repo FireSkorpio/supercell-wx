@@ -1,0 +1,1806 @@
+#include <scwx/qt/grui/gr_main_ui.hpp>
+#include <scwx/qt/config/radar_site.hpp>
+#include <scwx/qt/grui/gr_product_panel.hpp>
+#include <scwx/qt/grui/gr_products.hpp>
+#include <scwx/qt/grui/gr_readout.hpp>
+#include <scwx/qt/grui/gr_settings.hpp>
+#include <scwx/qt/grui/gr_theme.hpp>
+#include <scwx/qt/grui/gr_warnings_window.hpp>
+#include <scwx/qt/main/theme.hpp>
+#include <scwx/qt/manager/timeline_manager.hpp>
+#include <scwx/qt/map/map_widget.hpp>
+#include <scwx/qt/model/alert_model.hpp>
+#include <scwx/qt/model/layer_model.hpp>
+#include <scwx/qt/model/radar_site_model.hpp>
+#include <scwx/qt/settings/general_settings.hpp>
+#include <scwx/qt/settings/map_settings.hpp>
+#include <scwx/qt/settings/product_settings.hpp>
+#include <scwx/qt/settings/unit_settings.hpp>
+#include <scwx/qt/types/layer_types.hpp>
+#include <scwx/qt/types/map_types.hpp>
+#include <scwx/qt/types/unit_types.hpp>
+#include <scwx/qt/ui/alert_dock_widget.hpp>
+#include <scwx/util/logger.hpp>
+#include <scwx/util/time.hpp>
+
+#include <algorithm>
+#include <array>
+#include <map>
+
+#include <boost/algorithm/string/case_conv.hpp>
+#include <QAbstractButton>
+#include <QAction>
+#include <QActionGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFontDatabase>
+#include <QGridLayout>
+#include <QLabel>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QSizeGrip>
+#include <QSortFilterProxyModel>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QTreeView>
+
+// Qt parents own the widgets and actions created here
+// NOLINTBEGIN(cppcoreguidelines-owning-memory)
+
+namespace scwx::qt::grui
+{
+
+static const std::string logPrefix_ = "scwx::qt::grui::gr_main_ui";
+static const auto        logger_    = scwx::util::Logger::Create(logPrefix_);
+
+static constexpr double kDefaultZoom_ = 7.0;
+static constexpr double kMinimumZoom_ = 1.0;
+static constexpr double kMaximumZoom_ = 20.0;
+static constexpr double kZoomStep_    = 1.0;
+
+static constexpr int kGrWindowState_ = 1;
+
+namespace icon
+{
+// Shapes from the approved mockup, drawn in a 16x16 box
+static const QString kStartPolling {
+   "<path d='M8 2v7M5 6.5 8 9.5l3-3'/><path d='M3 11v2.5h10V11'/>"};
+static const QString kRefresh {
+   "<path d='M13 8a5 5 0 1 1-1.5-3.6'/><path d='M13 2.5V5h-2.5'/>"};
+static const QString kStopPolling {
+   "<rect x='4' y='4' width='8' height='8' rx='1' fill='currentColor'/>"};
+static const QString kFirst {
+   "<path d='M3 3v10M13 3 6 8l7 5z' fill='currentColor'/>"};
+static const QString kBack {
+   "<path d='M12 3 5 8l7 5z' fill='currentColor'/><path d='M4 3v10'/>"};
+static const QString kPlay {"<path d='M5 3v10l8-5z' fill='currentColor'/>"};
+static const QString kPause {"<path d='M5.5 3v10M10.5 3v10' "
+                             "stroke-width='2.5'/>"};
+static const QString kForward {
+   "<path d='M4 3l7 5-7 5z' fill='currentColor'/><path d='M12 3v10'/>"};
+static const QString kLast {
+   "<path d='M3 3l7 5-7 5z' fill='currentColor'/><path d='M13 3v10'/>"};
+static const QString kPan {
+   "<path d='M8 2v12M2 8h12M8 2 6.5 3.5M8 2l1.5 1.5M8 14l-1.5-1.5M8 14l1.5-1.5"
+   "M2 8l1.5-1.5M2 8l1.5 1.5M14 8l-1.5-1.5M14 8l-1.5 1.5'/>"};
+static const QString kCrossSection {
+   "<path d='M2.5 13.5 13.5 2.5'/>"
+   "<circle cx='2.5' cy='13.5' r='1.4' fill='currentColor'/>"
+   "<circle cx='13.5' cy='2.5' r='1.4' fill='currentColor'/>"};
+static const QString kVolume {
+   "<path d='M8 1.8 13.5 5v6L8 14.2 2.5 11V5z'/>"
+   "<path d='M2.5 5 8 8.2 13.5 5M8 8.2v6'/>"};
+static const QString kZoomIn {
+   "<circle cx='7' cy='7' r='4.5'/>"
+   "<path d='m10.5 10.5 3.5 3.5M7 5v4M5 7h4'/>"};
+static const QString kZoomOut {"<circle cx='7' cy='7' r='4.5'/>"
+                               "<path d='m10.5 10.5 3.5 3.5M5 7h4'/>"};
+static const QString kZoomReset {
+   "<circle cx='7' cy='7' r='4.5'/><path d='m10.5 10.5 3.5 3.5'/>"
+   "<circle cx='7' cy='7' r='1' fill='currentColor'/>"};
+static const QString kStormMotion {
+   "<path d='M2.5 13.5 12 4'/><path d='M7.5 3.5H12.5V8.5'/>"
+   "<path d='M4.5 9.5l2 2M7 7l2 2'/>"};
+static const QString kSmoothing {"<path d='M2 11c2-5 4 1 6-3s4-3 6-3'/>"};
+static const QString kDealias {
+   "<path d='M2 4l3 8 3-8'/><path d='M10 9h4M12 7v4'/>"};
+static const QString kRadar {
+   "<circle cx='8' cy='8' r='5.8'/><path d='M8 8 12 4'/>"
+   "<circle cx='8' cy='8' r='1.2' fill='currentColor'/>"};
+static const QString kHail {
+   "<circle cx='5' cy='6' r='2.3'/><circle cx='11' cy='5' r='1.7'/>"
+   "<circle cx='9' cy='11' r='2.3'/>"};
+static const QString kRotation {"<path d='M8 2.5 14 13H2z'/>"};
+static const QString kReports {
+   "<path d='M3.5 14V2.5'/><path d='M3.5 3h9l-2 3 2 3h-9'/>"};
+static const QString kPrecipType {"<path d='M3 3.5h10M8 3.5V13'/>"};
+static const QString kOutline {
+   "<rect x='2.5' y='2.5' width='11' height='11' rx='1'/>"};
+static const QString kCopy {
+   "<rect x='5' y='5' width='9' height='9' rx='1.5'/>"
+   "<path d='M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 "
+   "0 0 3.5 11H5'/>"};
+static const QString kSave {
+   "<path d='M3 2h8l3 3v9H3z'/><path d='M5 2v4h5V2M5 14v-4h6v4'/>"};
+static const QString kStormTracks {
+   "<circle cx='3.5' cy='12' r='1.3'/><circle cx='6.5' cy='9' r='1.3'/>"
+   "<path d='M8 7.5 13 3M10.5 3H13v2.5'/>"};
+static const QString kPlacefile {
+   "<path d='M3 2h7l3 3v9H3z'/><path d='M6 8h4M6 11h4'/>"};
+} // namespace icon
+
+struct WarningToggle
+{
+   const char*                      label_;
+   const char*                      name_;
+   const char*                      color_;
+   WarningType                      type_;
+   std::optional<awips::Phenomenon> phenomenon_;
+};
+
+static const std::vector<WarningToggle> kWarningToggles_ {
+   {"SQW",
+    "Snow Squall Warnings",
+    "#38bdf8",
+    WarningType::SnowSquall,
+    awips::Phenomenon::SnowSquall},
+   {"SMW",
+    "Special Marine Warnings",
+    "#ffa94d",
+    WarningType::Marine,
+    awips::Phenomenon::Marine},
+   {"FFW",
+    "Flash Flood Warnings",
+    "#4ade80",
+    WarningType::FlashFlood,
+    awips::Phenomenon::FlashFlood},
+   {"SVR",
+    "Severe Thunderstorm Warnings",
+    "#ffe14d",
+    WarningType::SevereThunderstorm,
+    awips::Phenomenon::SevereThunderstorm},
+   {"TOR",
+    "Tornado Warnings (turns all tornado warnings on or off)",
+    "#ff5c5c",
+    WarningType::Tornado,
+    awips::Phenomenon::Tornado},
+   // Upstream draws these in the same layer as TOR
+   {"TORR",
+    "Confirmed Tornado Warnings",
+    "#ff7ad9",
+    WarningType::TornadoReported,
+    std::nullopt},
+   {"TORE",
+    "Tornado Emergencies",
+    "#e879ff",
+    WarningType::TornadoEmergency,
+    std::nullopt}};
+
+struct PanelPreset
+{
+   const char*              name_;
+   std::int64_t             width_;
+   std::int64_t             height_;
+   std::vector<const char*> products_;
+};
+
+static const std::vector<PanelPreset> kPanelPresets_ {
+   {"BR", 1, 1, {"BR"}},
+   {"SRV", 1, 1, {"SRV"}},
+   {"BR / SRV", 2, 1, {"BR", "SRV"}},
+   {"BR / BV", 2, 1, {"BR", "BV"}},
+   {"BR / CC", 2, 1, {"BR", "CC"}},
+   {"SRV / CC", 2, 1, {"SRV", "CC"}},
+   {"BR / BV / CC / SRV", 2, 2, {"BR", "BV", "CC", "SRV"}},
+   {"BR / SRV / CC / NROT", 2, 2, {"BR", "SRV", "CC", "NROT"}},
+   {"BR / SRV / ET / MEHS", 2, 2, {"BR", "SRV", "ET", "MEHS"}}};
+
+class MainUi::Impl
+{
+public:
+   explicit Impl(MainUi* self, MainUiHost host) :
+       self_ {self}, host_ {std::move(host)}
+   {
+   }
+   ~Impl() = default;
+
+   Impl(const Impl&)            = delete;
+   Impl& operator=(const Impl&) = delete;
+   Impl(Impl&&)                 = delete;
+   Impl& operator=(Impl&&)      = delete;
+
+   void BuildPanels();
+   void BuildMenus();
+   void BuildToolBar();
+   void BuildStatusBar();
+
+   void BuildFileMenu(QMenu* menu);
+   void BuildViewMenu(QMenu* menu);
+   void BuildSiteMenu(QMenu* menu);
+   void BuildDerivedMenu(QMenu* menu);
+   void BuildAlgorithmsMenu(QMenu* menu);
+   void BuildGisMenu(QMenu* menu);
+   void BuildPanelsMenu(QMenu* menu);
+   void BuildWindowsMenu(QMenu* menu);
+   void PopulateProductMenu(QMenu* menu, const Product& product);
+   void AddLevel3Products(QMenu* menu, common::Level3ProductCategory category);
+
+   void RefreshNow();
+   void UpdateReadoutNow();
+
+   void ApplyPanelPreset(const PanelPreset& preset);
+   void EditThreshold();
+   void ResetZoom();
+   void SaveAsPanelDefault();
+   void SelectProduct(const Product& product);
+   void SelectTilt(const Tilt& tilt);
+   void SetMetricUnits(bool metric);
+   void SetPolling(bool enabled);
+   void SetStormTracks(bool enabled);
+   void SetWarningsVisible(bool visible);
+   void Zoom(double delta);
+
+   /** An action or widget made by main_window.ui. */
+   template<typename T>
+   T* Find(const char* name) const
+   {
+      T* object = host_.window_->findChild<T*>(QLatin1String {name});
+      if (object == nullptr)
+      {
+         // An upstream rename. Leave the control out rather than crash.
+         logger_->error("Not found in the main window: {}", name);
+      }
+      return object;
+   }
+
+   void AddExisting(QMenu* menu, const char* name, const QString& text = {})
+   {
+      if (auto* action = Find<QAction>(name); action != nullptr)
+      {
+         if (!text.isEmpty())
+         {
+            action->setText(text);
+         }
+         menu->addAction(action);
+      }
+   }
+
+   QAction* Add(QMenu* menu, const QString& text, std::function<void()> handler)
+   {
+      QAction* action = menu->addAction(text);
+      connect(action, &QAction::triggered, self_, std::move(handler));
+      return action;
+   }
+
+   QAction*
+   AddToggle(QMenu* menu, const QString& text, std::function<void(bool)> handler)
+   {
+      QAction* action = menu->addAction(text);
+      action->setCheckable(true);
+      connect(action, &QAction::triggered, self_, std::move(handler));
+      return action;
+   }
+
+   static QAction* AddNotBuilt(QMenu* menu, const QString& text)
+   {
+      QAction* action = menu->addAction(text);
+      action->setEnabled(false);
+      action->setToolTip(QObject::tr("Not built yet"));
+      return action;
+   }
+
+   QAction* AddTool(const QString&            shapes,
+                    const QString&            text,
+                    std::function<void(bool)> handler,
+                    bool                      checkable = false)
+   {
+      QAction* action = toolBar_->addAction(MakeIcon(shapes), text);
+      action->setToolTip(text);
+      action->setCheckable(checkable);
+      connect(action, &QAction::triggered, self_, std::move(handler));
+      return action;
+   }
+
+   QAction* AddToolNotBuilt(const QString& shapes, const QString& text)
+   {
+      QAction* action = toolBar_->addAction(MakeIcon(shapes), text);
+      action->setToolTip(QObject::tr("%1 (not built yet)").arg(text));
+      action->setEnabled(false);
+      return action;
+   }
+
+   static QMenu* MakeMenu(QMenu* parent, const QString& title)
+   {
+      QMenu* menu = parent->addMenu(title);
+      menu->setToolTipsVisible(true);
+      return menu;
+   }
+
+   [[nodiscard]] bool IsLayerDisplayed(types::LayerType        type,
+                                       types::LayerDescription description) const
+   {
+      const types::LayerInfo layer =
+         layerModel_->GetLayerInfo(type, std::move(description));
+      return std::ranges::find(layer.displayed_, true) !=
+             layer.displayed_.cend();
+   }
+
+   MainUi*    self_;
+   MainUiHost host_;
+
+   std::shared_ptr<model::LayerModel> layerModel_ {
+      model::LayerModel::Instance()};
+   std::shared_ptr<model::RadarSiteModel> radarSiteModel_ {
+      model::RadarSiteModel::Instance()};
+   std::shared_ptr<manager::TimelineManager> timelineManager_ {
+      manager::TimelineManager::Instance()};
+
+   ProductPanel*      productPanel_ {nullptr};
+   WarningsWindow*    warningsWindow_ {nullptr};
+   model::AlertModel* alertModel_ {nullptr};
+   QToolBar*          toolBar_ {nullptr};
+
+   QAction* startPollingAction_ {nullptr};
+   QAction* stopPollingAction_ {nullptr};
+   QAction* refreshAction_ {nullptr};
+   QAction* playAction_ {nullptr};
+   QAction* smoothingAction_ {nullptr};
+   QAction* smoothingMenuAction_ {nullptr};
+   QAction* showRadarAction_ {nullptr};
+   QAction* stormTracksAction_ {nullptr};
+   QAction* stormTracksPastAction_ {nullptr};
+   QAction* stormTracksForecastAction_ {nullptr};
+   QAction* warningsWindowAction_ {nullptr};
+
+   std::map<WarningType, QCheckBox*> warningCheckBoxes_ {};
+
+   QLabel* azimuthLabel_ {nullptr};
+   QLabel* valueLabel_ {nullptr};
+   QLabel* heightLabel_ {nullptr};
+   QLabel* coordinateLabel_ {nullptr};
+   QLabel* scaleLabel_ {nullptr};
+   QLabel* pollingLabel_ {nullptr};
+   QLabel* timeLabel_ {nullptr};
+
+   QIcon playIcon_ {MakeIcon(icon::kPlay)};
+   QIcon pauseIcon_ {MakeIcon(icon::kPause)};
+
+   QTimer refreshTimer_ {};
+   QTimer cursorTimer_ {};
+   QTimer clockTimer_ {};
+   QTimer alertDistanceTimer_ {};
+
+   common::Coordinate cursor_ {};
+   bool               polling_ {true};
+   bool               live_ {true};
+};
+
+bool IsLayoutEnabled()
+{
+   // Read once. Switching layouts takes effect at the next start.
+   static const bool enabled =
+      GrSettings::Instance().layout_enabled().GetValue();
+   return enabled;
+}
+
+int WindowStateVersion()
+{
+   return IsLayoutEnabled() ? kGrWindowState_ : 0;
+}
+
+static void StageLayout(bool enabled, QWidget* parent)
+{
+   GrSettings::Instance().layout_enabled().StageValue(enabled);
+   QMessageBox::information(
+      parent,
+      QObject::tr("Layout"),
+      QObject::tr("The layout changes the next time the app starts."));
+}
+
+void AddLayoutSwitch(QMenu* menu)
+{
+   menu->addSeparator();
+   QAction* action = menu->addAction(QObject::tr("Use the GR-style layout"));
+   QObject::connect(action,
+                    &QAction::triggered,
+                    menu,
+                    [menu]() { StageLayout(true, menu->window()); });
+}
+
+MainUi::MainUi(MainUiHost host) :
+    p(std::make_unique<Impl>(this, std::move(host)))
+{
+   // Several parts of the main window update at once. Do the work one time.
+   p->refreshTimer_.setSingleShot(true);
+   p->refreshTimer_.setInterval(0);
+   connect(
+      &p->refreshTimer_, &QTimer::timeout, this, [this]() { p->RefreshNow(); });
+
+   static constexpr int kCursorIntervalMs_ = 50;
+   p->cursorTimer_.setSingleShot(true);
+   p->cursorTimer_.setInterval(kCursorIntervalMs_);
+   connect(&p->cursorTimer_,
+           &QTimer::timeout,
+           this,
+           [this]() { p->UpdateReadoutNow(); });
+
+   p->BuildPanels();
+   p->BuildToolBar();
+   p->BuildMenus();
+   p->BuildStatusBar();
+
+   connect(p->layerModel_.get(),
+           &QAbstractItemModel::dataChanged,
+           this,
+           [this]() { Refresh(); });
+   connect(p->layerModel_.get(),
+           &QAbstractItemModel::modelReset,
+           this,
+           [this]() { Refresh(); });
+   connect(p->timelineManager_.get(),
+           &manager::TimelineManager::AnimationStateUpdated,
+           this,
+           [this](types::AnimationState state)
+           {
+              const bool playing = (state == types::AnimationState::Play);
+              p->playAction_->setIcon(playing ? p->pauseIcon_ : p->playIcon_);
+              p->playAction_->setToolTip(playing ? tr("Pause loop") :
+                                                   tr("Play loop"));
+           });
+   connect(p->timelineManager_.get(),
+           &manager::TimelineManager::LiveStateUpdated,
+           this,
+           [this](bool isLive)
+           {
+              p->live_ = isLive;
+              Refresh();
+           });
+
+   Refresh();
+}
+
+MainUi::~MainUi() = default;
+
+void MainUi::Refresh()
+{
+   p->refreshTimer_.start();
+}
+
+void MainUi::UpdateCursor(const common::Coordinate& coordinate)
+{
+   p->cursor_ = coordinate;
+   if (!p->cursorTimer_.isActive())
+   {
+      p->cursorTimer_.start();
+   }
+}
+
+void MainUi::Impl::BuildPanels()
+{
+   QMainWindow* window = host_.window_;
+
+   window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+
+   productPanel_ = new ProductPanel(window);
+   window->addDockWidget(Qt::RightDockWidgetArea, productPanel_);
+   productPanel_->SetProductHandler([this](const Product& product)
+                                    { SelectProduct(product); });
+   productPanel_->SetTiltHandler([this](const Tilt& tilt)
+                                 { SelectTilt(tilt); });
+
+   // The original panels stay available from the Windows menu
+   host_.radarToolbox_->hide();
+   host_.alertDock_->hide();
+
+   // Share the alert list that the original Alerts panel already keeps
+   if (auto* alertView = host_.alertDock_->findChild<QTreeView*>("alertView");
+       alertView != nullptr)
+   {
+      if (auto* proxy =
+             qobject_cast<QSortFilterProxyModel*>(alertView->model());
+          proxy != nullptr)
+      {
+         alertModel_ = dynamic_cast<model::AlertModel*>(proxy->sourceModel());
+      }
+   }
+
+   if (alertModel_ == nullptr)
+   {
+      logger_->error("The alert list was not found");
+      return;
+   }
+
+   warningsWindow_ = new WarningsWindow(alertModel_, window->centralWidget());
+   warningsWindow_->hide();
+   warningsWindow_->SetCountsHandler(
+      [this](const std::map<WarningType, int>& counts)
+      {
+         for (const WarningToggle& toggle : kWarningToggles_)
+         {
+            const auto it = counts.find(toggle.type_);
+            warningCheckBoxes_.at(toggle.type_)
+               ->setText(
+                  QStringLiteral("%1 %2").arg(toggle.label_).arg(
+                     it != counts.cend() ? it->second : 0));
+         }
+      });
+   warningsWindow_->SetReadHandler([this](const types::TextEventKey& key)
+                                   { host_.alertDock_->SelectAlert(key); });
+   warningsWindow_->SetMoveHandler(
+      [this](double latitude, double longitude)
+      { Q_EMIT host_.alertDock_->MoveMap(latitude, longitude); });
+   warningsWindow_->SetCloseHandler([this]() { SetWarningsVisible(false); });
+
+   // The Alerts panel only works out distances while it is open
+   static constexpr int kDistanceIntervalMs_ = 5000;
+   alertDistanceTimer_.setInterval(kDistanceIntervalMs_);
+   connect(&alertDistanceTimer_,
+           &QTimer::timeout,
+           self_,
+           [this]()
+           {
+              const map::MapWidget* map = host_.activeMap_();
+              if (map == nullptr || host_.alertDock_->isVisible() ||
+                  !warningsWindow_->isVisible())
+              {
+                 return;
+              }
+
+              double latitude  = 0.0;
+              double longitude = 0.0;
+              double zoom      = 0.0;
+              double bearing   = 0.0;
+              double pitch     = 0.0;
+              map->GetMapViewParameters(
+                 latitude, longitude, zoom, bearing, pitch);
+              alertModel_->HandleMapUpdate(latitude, longitude);
+           });
+   alertDistanceTimer_.start();
+}
+
+void MainUi::Impl::BuildToolBar()
+{
+   QMainWindow* window = host_.window_;
+
+   toolBar_ = new QToolBar(tr("Main Toolbar"), window);
+   toolBar_->setObjectName("grToolBar");
+   toolBar_->setIconSize({color::kIconSize, color::kIconSize});
+   toolBar_->setMovable(false);
+   window->addToolBar(Qt::TopToolBarArea, toolBar_);
+
+   // Polling
+   startPollingAction_ = AddTool(icon::kStartPolling,
+                                 tr("Start polling for new data"),
+                                 [this](bool) { SetPolling(true); });
+   refreshAction_      = AddTool(icon::kRefresh,
+                            tr("Check for new data now"),
+                            [this](bool)
+                            {
+                               SetPolling(false);
+                               SetPolling(true);
+                            });
+   stopPollingAction_  = AddTool(icon::kStopPolling,
+                                tr("Stop polling for new data"),
+                                [this](bool) { SetPolling(false); });
+   toolBar_->addSeparator();
+
+   // Loop
+   auto* timeline = timelineManager_.get();
+   AddTool(icon::kFirst,
+           tr("First frame"),
+           [timeline](bool) { timeline->AnimationStepBegin(); });
+   AddTool(icon::kBack,
+           tr("Step back"),
+           [timeline](bool) { timeline->AnimationStepBack(); });
+   playAction_ =
+      AddTool(icon::kPlay,
+              tr("Play loop"),
+              [timeline](bool) { timeline->AnimationPlayPause(); });
+   AddTool(icon::kForward,
+           tr("Step forward"),
+           [timeline](bool) { timeline->AnimationStepNext(); });
+   AddTool(icon::kLast,
+           tr("Last frame"),
+           [timeline](bool) { timeline->AnimationStepEnd(); });
+   toolBar_->addSeparator();
+
+   // Mouse mode. Pan is the only one so far, so it stays selected.
+   auto*    mouseModes = new QActionGroup(self_);
+   QAction* panAction =
+      AddTool(icon::kPan, tr("Pan the map"), [](bool) {}, true);
+   mouseModes->addAction(panAction);
+   panAction->setChecked(true);
+   AddToolNotBuilt(icon::kCrossSection, tr("Cross section"));
+   AddToolNotBuilt(icon::kVolume, tr("3D volume"));
+   toolBar_->addSeparator();
+
+   AddTool(
+      icon::kZoomIn, tr("Zoom in"), [this](bool) { Zoom(kZoomStep_); });
+   AddTool(
+      icon::kZoomOut, tr("Zoom out"), [this](bool) { Zoom(-kZoomStep_); });
+   AddTool(icon::kZoomReset,
+           tr("Center on the radar"),
+           [this](bool) { ResetZoom(); });
+   toolBar_->addSeparator();
+
+   AddToolNotBuilt(icon::kStormMotion, tr("Set the storm motion"));
+   smoothingAction_ = AddTool(
+      icon::kSmoothing,
+      tr("Smoothing"),
+      [this](bool checked)
+      {
+         if (auto* box = Find<QCheckBox>("smoothRadarDataCheckBox");
+             box != nullptr)
+         {
+            box->setChecked(checked);
+         }
+      },
+      true);
+   AddToolNotBuilt(icon::kDealias, tr("Dealias velocity"));
+   toolBar_->addSeparator();
+
+   showRadarAction_ = AddTool(
+      icon::kRadar,
+      tr("Show radar"),
+      [this](bool checked)
+      {
+         layerModel_->SetLayerDisplayed(
+            types::LayerType::Radar, std::monostate {}, checked);
+      },
+      true);
+   AddToolNotBuilt(icon::kHail, tr("Hail icons"));
+   AddToolNotBuilt(icon::kRotation, tr("Rotation icons"));
+   AddToolNotBuilt(icon::kReports, tr("Storm reports"));
+   AddToolNotBuilt(icon::kPrecipType, tr("Color by precipitation type (T)"));
+
+   QAction* outlineAction = AddTool(
+      icon::kOutline,
+      tr("Outline the active panel"),
+      [this](bool checked)
+      {
+         GrSettings::Instance().panel_outline().StageValue(checked);
+         for (map::MapWidget* map : host_.maps_())
+         {
+            map->update();
+         }
+      },
+      true);
+   outlineAction->setChecked(
+      GrSettings::Instance().panel_outline().GetStagedOrValue());
+   toolBar_->addSeparator();
+
+   const auto trigger = [this](const char* name)
+   {
+      return [this, name](bool)
+      {
+         if (auto* action = Find<QAction>(name); action != nullptr)
+         {
+            action->trigger();
+         }
+      };
+   };
+   AddTool(icon::kCopy, tr("Copy image"), trigger("actionScreenCaptureCopy"));
+   AddTool(
+      icon::kSave, tr("Save image"), trigger("actionScreenCaptureSaveImage"));
+   stormTracksAction_ = AddTool(
+      icon::kStormTracks,
+      tr("Storm tracks"),
+      [this](bool checked) { SetStormTracks(checked); },
+      true);
+   AddTool(icon::kPlacefile,
+           tr("Placefile Manager"),
+           trigger("actionPlacefileManager"));
+
+   auto* spacer = new QWidget(toolBar_);
+   spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+   toolBar_->addWidget(spacer);
+
+   // Warnings, with how many are active across the country
+   for (const WarningToggle& toggle : kWarningToggles_)
+   {
+      auto* checkBox =
+         new QCheckBox(QStringLiteral("%1 0").arg(toggle.label_), toolBar_);
+
+      checkBox->setFocusPolicy(Qt::NoFocus);
+      checkBox->setStyleSheet(
+         QStringLiteral(
+            "QCheckBox { color: %1; font-weight: 600; padding: 0 5px; "
+            "background: transparent; }"
+            "QCheckBox:disabled { color: %2; }"
+            "QCheckBox::indicator { width: 12px; height: 12px; border-radius: "
+            "4px; border: 1px solid %3; background: transparent; }"
+            "QCheckBox::indicator:checked { background: %3; }"
+            "QCheckBox::indicator:disabled { border-color: %4; }"
+            "QCheckBox::indicator:checked:disabled { background: %4; }")
+            .arg(color::kText, color::kMuted, toggle.color_, color::kDisabled));
+      toolBar_->addWidget(checkBox);
+      warningCheckBoxes_.emplace(toggle.type_, checkBox);
+
+      if (toggle.phenomenon_.has_value())
+      {
+         checkBox->setToolTip(tr(toggle.name_));
+         connect(checkBox,
+                 &QCheckBox::clicked,
+                 self_,
+                 [this, &toggle](bool checked)
+                 {
+                    layerModel_->SetLayerDisplayed(
+                       types::LayerType::Alert, *toggle.phenomenon_, checked);
+                 });
+      }
+      else
+      {
+         checkBox->setEnabled(false);
+         checkBox->setToolTip(tr("%1. These follow TOR for now. Turning them "
+                                 "on and off alone is not built yet.")
+                                 .arg(tr(toggle.name_)));
+      }
+   }
+}
+
+void MainUi::Impl::BuildMenus()
+{
+   QMenuBar* menuBar = host_.window_->menuBar();
+
+   // The original menus keep existing, off the bar. Their actions are reused.
+   menuBar->clear();
+
+   const auto add = [menuBar](const QString& title)
+   {
+      QMenu* menu = menuBar->addMenu(title);
+      menu->setToolTipsVisible(true);
+      return menu;
+   };
+
+   BuildFileMenu(add(tr("&File")));
+   BuildViewMenu(add(tr("&View")));
+   BuildSiteMenu(add(tr("&Site")));
+
+   for (const char* label : {"BR",
+                             "BV",
+                             "SRV",
+                             "NROT",
+                             "SW",
+                             "ZDR",
+                             "CC",
+                             "PHI",
+                             "KDP",
+                             "HCA"})
+   {
+      const Product* product = FindProduct(label);
+      QMenu*         menu    = add(QString {label});
+
+      menu->setStatusTip(product->name_);
+      connect(menu,
+              &QMenu::aboutToShow,
+              self_,
+              [this, menu, product]() { PopulateProductMenu(menu, *product); });
+      // A menu that starts out empty may never open
+      PopulateProductMenu(menu, *product);
+   }
+
+   QMenu* derivedMenu = add(tr("&Derived"));
+   connect(derivedMenu,
+           &QMenu::aboutToShow,
+           self_,
+           [this, derivedMenu]() { BuildDerivedMenu(derivedMenu); });
+   BuildDerivedMenu(derivedMenu);
+
+   BuildAlgorithmsMenu(add(tr("&Algorithms")));
+   BuildGisMenu(add(tr("&GIS")));
+   BuildPanelsMenu(add(tr("&Panels")));
+   BuildWindowsMenu(add(tr("&Windows")));
+
+   if (auto* helpMenu = Find<QMenu>("menuHelp"); helpMenu != nullptr)
+   {
+      menuBar->addMenu(helpMenu);
+   }
+}
+
+void MainUi::Impl::BuildFileMenu(QMenu* menu)
+{
+   AddExisting(menu, "actionOpenNexrad", tr("&Open..."));
+   AddExisting(
+      menu, "actionOpenTextEvent", tr("Open &Text Event Product..."));
+   menu->addSeparator();
+   AddNotBuilt(menu, tr("Configure Polling..."));
+   menu->addSeparator();
+
+   QMenu* gpsMenu = MakeMenu(menu, tr("&GPS"));
+   AddExisting(gpsMenu, "actionGpsInfo", tr("GPS Info"));
+
+   QMenu* imageMenu = MakeMenu(menu, tr("Save I&mage"));
+   AddExisting(imageMenu, "actionScreenCaptureCopy");
+   AddExisting(imageMenu, "actionScreenCaptureSaveImage");
+   menu->addSeparator();
+
+   AddExisting(menu, "actionImport");
+   AddExisting(menu, "actionExport");
+   menu->addSeparator();
+   AddExisting(menu, "actionSettings", tr("&Settings..."));
+   menu->addSeparator();
+   AddExisting(menu, "actionExit");
+}
+
+void MainUi::Impl::BuildViewMenu(QMenu* menu)
+{
+   auto& generalSettings = settings::GeneralSettings::Instance();
+
+   Add(menu,
+       tr("&Animation..."),
+       [this]()
+       {
+          // Loop length, speed and archive time live in the Radar Toolbox
+          host_.radarToolbox_->show();
+          host_.radarToolbox_->raise();
+       })
+      ->setToolTip(tr("Loop length, speed and archive time, in the Radar "
+                      "Toolbox"));
+   AddExisting(menu, "actionColorTable", tr("&Color Table"));
+
+   QAction* cursorAction = AddToggle(
+      menu,
+      tr("C&ursor on Every Panel"),
+      [&generalSettings](bool checked)
+      { generalSettings.cursor_icon_always_on().SetValue(checked); });
+   AddNotBuilt(menu, tr("Dealias..."));
+   AddNotBuilt(menu, tr("Icon..."));
+   QAction* logoAction =
+      AddToggle(menu,
+                tr("Map &Logo"),
+                [&generalSettings](bool checked)
+                { generalSettings.show_map_logo().SetValue(checked); });
+   smoothingMenuAction_ = menu->addAction(tr("&Smoothing"));
+   smoothingMenuAction_->setCheckable(true);
+   connect(smoothingMenuAction_,
+           &QAction::triggered,
+           smoothingAction_,
+           &QAction::trigger);
+   if (auto* settingsAction = Find<QAction>("actionSettings");
+       settingsAction != nullptr)
+   {
+      Add(menu,
+          tr("&Warning Settings..."),
+          [settingsAction]() { settingsAction->trigger(); })
+         ->setToolTip(tr("Opens Settings. Warning colors are under Palettes, "
+                         "Alerts."));
+   }
+   menu->addSeparator();
+
+   QAction* metricAction = AddToggle(menu,
+                                     tr("Show &Metric Units"),
+                                     [this](bool checked)
+                                     { SetMetricUnits(checked); });
+
+   QMenu* styleMenu = MakeMenu(menu, tr("Map St&yle"));
+   connect(styleMenu,
+           &QMenu::aboutToShow,
+           self_,
+           [this, styleMenu]()
+           {
+              styleMenu->clear();
+              auto* comboBox = Find<QComboBox>("mapStyleComboBox");
+              if (comboBox == nullptr)
+              {
+                 return;
+              }
+              for (int i = 0; i < comboBox->count(); ++i)
+              {
+                 const QString text = comboBox->itemText(i);
+                 AddToggle(styleMenu,
+                           text,
+                           [comboBox, text](bool)
+                           { comboBox->setCurrentText(text); })
+                    ->setChecked(i == comboBox->currentIndex());
+              }
+           });
+
+   QMenu* opacityMenu = MakeMenu(menu, tr("Radar &Opacity"));
+   for (const int percent : {100, 90, 80, 70, 60, 50, 40, 30})
+   {
+      Add(opacityMenu,
+          QStringLiteral("%1%").arg(percent),
+          [this, percent]()
+          {
+             if (auto* spinBox = Find<QSpinBox>("radarOpacitySpinBox");
+                 spinBox != nullptr)
+             {
+                spinBox->setValue(percent);
+             }
+          });
+   }
+   menu->addSeparator();
+
+   QAction* themeAction =
+      AddToggle(menu,
+                tr("&Dark GR Theme"),
+                [](bool checked)
+                {
+                   GrSettings::Instance().dark_theme().StageValue(checked);
+                   main::ApplyTheme();
+                });
+   themeAction->setToolTip(
+      tr("Turn this off to use the theme picked in Settings"));
+   AddExisting(menu, "actionFullScreen");
+
+   connect(menu,
+           &QMenu::aboutToShow,
+           self_,
+           [=, &generalSettings]()
+           {
+              cursorAction->setChecked(
+                 generalSettings.cursor_icon_always_on().GetValue());
+              logoAction->setChecked(
+                 generalSettings.show_map_logo().GetValue());
+              metricAction->setChecked(
+                 types::GetDistanceUnitsFromName(
+                    settings::UnitSettings::Instance()
+                       .distance_units()
+                       .GetValue()) == types::DistanceUnits::Kilometers);
+              themeAction->setChecked(
+                 GrSettings::Instance().dark_theme().GetStagedOrValue());
+           });
+}
+
+void MainUi::Impl::BuildSiteMenu(QMenu* menu)
+{
+   QAction* favoriteAction = Add(
+      menu,
+      tr("&Add to Favorites"),
+      [this]()
+      {
+         const map::MapWidget* map = host_.activeMap_();
+         const auto radarSite = (map != nullptr) ? map->GetRadarSite() : nullptr;
+         if (radarSite == nullptr)
+         {
+            return;
+         }
+
+         const QString siteId = QString::fromStdString(radarSite->id());
+         const int     column =
+            static_cast<int>(model::RadarSiteModel::Column::SiteId);
+         for (int row = 0; row < radarSiteModel_->rowCount(); ++row)
+         {
+            if (radarSiteModel_->data(radarSiteModel_->index(row, column))
+                   .toString() == siteId)
+            {
+               radarSiteModel_->TogglePreset(row);
+               break;
+            }
+         }
+      });
+   Add(menu,
+       tr("&Select Live Radar..."),
+       [this]()
+       {
+          if (auto* button =
+                 Find<QAbstractButton>("radarSiteSelectButton");
+              button != nullptr)
+          {
+             button->click();
+          }
+       });
+   if (auto* settingsAction = Find<QAction>("actionSettings");
+       settingsAction != nullptr)
+   {
+      Add(menu,
+          tr("S&ite Settings..."),
+          [settingsAction]() { settingsAction->trigger(); })
+         ->setToolTip(tr("Opens Settings. The startup radar is at the top."));
+   }
+   menu->addSeparator();
+
+   QAction* trackAction =
+      AddToggle(menu,
+                tr("&Track Location (GPS)"),
+                [this](bool checked)
+                {
+                   if (auto* box = Find<QCheckBox>("trackLocationCheckBox");
+                       box != nullptr)
+                   {
+                      box->setChecked(checked);
+                   }
+                });
+   QAction* favoritesBreak = menu->addSeparator();
+
+   connect(
+      menu,
+      &QMenu::aboutToShow,
+      self_,
+      [=, this]()
+      {
+         const map::MapWidget* map = host_.activeMap_();
+         const auto radarSite = (map != nullptr) ? map->GetRadarSite() : nullptr;
+
+         favoriteAction->setEnabled(radarSite != nullptr);
+         if (radarSite != nullptr)
+         {
+            const QString siteId = QString::fromStdString(radarSite->id());
+            favoriteAction->setText(
+               radarSiteModel_->presets().contains(radarSite->id()) ?
+                  tr("&Remove %1 from Favorites").arg(siteId) :
+                  tr("&Add %1 to Favorites").arg(siteId));
+         }
+
+         if (const auto* box = Find<QCheckBox>("trackLocationCheckBox");
+             box != nullptr)
+         {
+            trackAction->setChecked(box->isChecked());
+         }
+
+         // Show the favorites that the main window keeps up to date
+         const QList<QAction*> current = menu->actions();
+         for (qsizetype i = current.indexOf(favoritesBreak) + 1;
+              i < current.size();
+              ++i)
+         {
+            menu->removeAction(current.at(i));
+         }
+         menu->addActions(host_.siteFavorites_->actions());
+      });
+}
+
+void MainUi::Impl::AddLevel3Products(QMenu*                        menu,
+                                     common::Level3ProductCategory category)
+{
+   map::MapWidget* map = host_.activeMap_();
+
+   if (map == nullptr)
+   {
+      menu->menuAction()->setEnabled(false);
+      return;
+   }
+
+   const std::string current    = map->GetRadarProductName();
+   const auto        categories = map->GetAvailableLevel3Categories();
+   const auto        categoryIt = categories.find(category);
+
+   if (categoryIt == categories.cend())
+   {
+      menu->menuAction()->setEnabled(false);
+      return;
+   }
+
+   for (const std::string& product :
+        common::GetLevel3ProductsByCategory(category))
+   {
+      const auto productIt = categoryIt->second.find(product);
+      if (productIt == categoryIt->second.cend() || productIt->second.empty())
+      {
+         continue;
+      }
+
+      const QString name =
+         QString::fromStdString(common::GetLevel3ProductDescription(product));
+      QMenu* tiltMenu =
+         (productIt->second.size() > 1) ? MakeMenu(menu, name) : menu;
+
+      std::size_t tilt = 1;
+      for (const std::string& awipsId : productIt->second)
+      {
+         AddToggle(tiltMenu,
+                   tiltMenu == menu ?
+                      name :
+                      tr("Tilt %1 (%2)")
+                         .arg(tilt)
+                         .arg(QString::fromStdString(awipsId)),
+                   [this, awipsId](bool)
+                   {
+                      host_.selectProduct_(host_.activeMap_(),
+                                           common::RadarProductGroup::Level3,
+                                           awipsId);
+                   })
+            ->setChecked(awipsId == current);
+         ++tilt;
+      }
+   }
+}
+
+void MainUi::Impl::PopulateProductMenu(QMenu* menu, const Product& product)
+{
+   menu->clear();
+   // Submenus made for the last opening
+   qDeleteAll(
+      menu->findChildren<QMenu*>(QString {}, Qt::FindDirectChildrenOnly));
+
+   map::MapWidget* map      = host_.activeMap_();
+   const bool      isActive = map != nullptr && GetActiveProduct(*map) == &product;
+   const bool      available =
+      map != nullptr && ResolveProduct(*map, product).has_value();
+
+   QAction* showAction = Add(menu,
+                             tr("Show %1").arg(product.name_),
+                             [this, &product]() { SelectProduct(product); });
+   showAction->setEnabled(available);
+   if (!product.built())
+   {
+      showAction->setToolTip(tr("Not built yet"));
+   }
+   else if (!available)
+   {
+      showAction->setToolTip(tr("This radar is not sending it right now"));
+   }
+   menu->addSeparator();
+
+   if (isActive)
+   {
+      for (const Tilt& tilt : GetTilts(*map))
+      {
+         const QString text =
+            tilt.elevation_.has_value() ?
+               QString::fromStdString(tilt.label_) + QStringLiteral("\u00b0") :
+               tr("Tilt %1").arg(
+                  QString::fromStdString(tilt.label_).mid(1) +
+                  QStringLiteral(" (") + QString::fromStdString(tilt.awipsId_) +
+                  QStringLiteral(")"));
+         AddToggle(
+            menu, text, [this, tilt](bool) { SelectTilt(tilt); })
+            ->setChecked(tilt.selected_);
+      }
+      menu->addSeparator();
+   }
+
+   if (product.level3_.has_value())
+   {
+      AddLevel3Products(MakeMenu(menu, tr("Level 3")), *product.level3_);
+   }
+
+   QAction* thresholdAction =
+      Add(menu, tr("Threshold..."), [this]() { EditThreshold(); });
+   thresholdAction->setEnabled(isActive);
+
+   AddNotBuilt(menu, tr("Declutter"));
+
+   QAction* defaultAction = Add(menu,
+                                tr("Set as Default for This Panel"),
+                                [this]() { SaveAsPanelDefault(); });
+   defaultAction->setEnabled(isActive);
+
+   if (!isActive && product.built())
+   {
+      thresholdAction->setToolTip(tr("Show this product first"));
+      defaultAction->setToolTip(tr("Show this product first"));
+   }
+}
+
+void MainUi::Impl::BuildDerivedMenu(QMenu* menu)
+{
+   menu->clear();
+   qDeleteAll(
+      menu->findChildren<QMenu*>(QString {}, Qt::FindDirectChildrenOnly));
+
+   map::MapWidget* map    = host_.activeMap_();
+   const Product*  active = (map != nullptr) ? GetActiveProduct(*map) : nullptr;
+
+   for (const char* label : {"ET", "MEHS", "POSH", "VIL", "VILD"})
+   {
+      const Product* product = FindProduct(label);
+      const QString  text =
+         QStringLiteral("%1 (%2)").arg(product->name_, product->label_);
+
+      if (!product->built())
+      {
+         AddNotBuilt(menu, text);
+         continue;
+      }
+
+      QAction* action = AddToggle(
+         menu, text, [this, product](bool) { SelectProduct(*product); });
+      action->setChecked(active == product);
+
+      if (map == nullptr || !ResolveProduct(*map, *product).has_value())
+      {
+         action->setEnabled(false);
+         action->setToolTip(tr("This radar is not sending it right now"));
+      }
+   }
+
+   menu->addSeparator();
+   AddLevel3Products(
+      MakeMenu(menu, tr("Rainfall")),
+      common::Level3ProductCategory::PrecipitationAccumulation);
+}
+
+void MainUi::Impl::BuildAlgorithmsMenu(QMenu* menu)
+{
+   AddNotBuilt(menu, tr("Environment Settings..."));
+   AddNotBuilt(menu, tr("Algorithm Settings..."));
+   AddNotBuilt(menu, tr("MDA Settings..."));
+   menu->addSeparator();
+
+   stormTracksPastAction_ =
+      AddToggle(menu,
+                tr("Storm Tracks (&Past)"),
+                [this](bool checked)
+                {
+                   settings::ProductSettings::Instance()
+                      .sti_past_enabled()
+                      .StageValue(checked);
+                   self_->Refresh();
+                });
+   stormTracksForecastAction_ =
+      AddToggle(menu,
+                tr("Storm Tracks (&Forecast)"),
+                [this](bool checked)
+                {
+                   settings::ProductSettings::Instance()
+                      .sti_forecast_enabled()
+                      .StageValue(checked);
+                   self_->Refresh();
+                });
+}
+
+void MainUi::Impl::BuildGisMenu(QMenu* menu)
+{
+   AddNotBuilt(menu, tr("Load Shapefile..."));
+   AddNotBuilt(menu, tr("Unload Shapefile..."));
+   menu->addSeparator();
+   AddNotBuilt(menu, tr("Show Shapefiles"));
+   AddNotBuilt(menu, tr("Show Places"));
+   AddNotBuilt(menu, tr("Base Roads"));
+   AddNotBuilt(menu, tr("Base Counties"));
+   AddNotBuilt(menu, tr("Base States"));
+   AddNotBuilt(menu, tr("Background"));
+   AddNotBuilt(menu, tr("County Names"));
+   AddNotBuilt(menu, tr("City Names"));
+   AddExisting(menu, "actionRadarSites", tr("&Radar Sites"));
+   AddExisting(menu, "actionRadarRange", tr("Radar Ra&nge Ring"));
+   menu->addSeparator();
+
+   QMenu* settingsMenu = MakeMenu(menu, tr("&Settings"));
+   AddExisting(settingsMenu, "actionLayerManager", tr("&Layer Manager..."));
+   AddExisting(settingsMenu, "actionMarkerManager", tr("Location &Markers..."));
+   settingsMenu->addSeparator();
+   for (const QString& text : {tr("County Font..."),
+                               tr("City Font..."),
+                               tr("City Thresholds..."),
+                               tr("Roads..."),
+                               tr("Show Always List..."),
+                               tr("Boundary Lines..."),
+                               tr("Background Color..."),
+                               tr("Map Imagery Colors...")})
+   {
+      AddNotBuilt(settingsMenu, text);
+   }
+}
+
+void MainUi::Impl::BuildPanelsMenu(QMenu* menu)
+{
+   AddExisting(menu, "actionPanes1x1", tr("&One"));
+   AddExisting(menu, "actionPanes2x1", tr("&Two, Side by Side"));
+   AddExisting(menu, "actionPanes1x2", tr("Two, &Stacked"));
+   AddExisting(menu, "actionPanes2x2", tr("&Four"));
+   AddExisting(menu, "actionPanes3x3", tr("&Nine"));
+   AddExisting(menu, "actionPanesCustom", tr("&Custom..."));
+   menu->addSeparator();
+
+   AddNotBuilt(menu, tr("Save Current Panels As..."));
+   Add(menu,
+       tr("Save Current Panels as the &Default"),
+       [this]()
+       {
+          if (auto* button =
+                 Find<QAbstractButton>("saveRadarProductsButton");
+              button != nullptr)
+          {
+             button->click();
+          }
+       })
+      ->setToolTip(tr("The app opens with these products next time"));
+   menu->addSeparator();
+
+   for (const PanelPreset& preset : kPanelPresets_)
+   {
+      const bool built =
+         std::ranges::all_of(preset.products_,
+                             [](const char* label)
+                             { return FindProduct(label)->built(); });
+      if (built)
+      {
+         Add(menu,
+             QString {preset.name_},
+             [this, &preset]() { ApplyPanelPreset(preset); });
+      }
+      else
+      {
+         AddNotBuilt(menu, QString {preset.name_});
+      }
+   }
+   menu->addSeparator();
+
+   AddExisting(menu, "actionPanesMatchMapStyle");
+   AddExisting(menu, "actionPanesLinkColumnWidth");
+   AddExisting(menu, "actionPanesLinkColumnHeight");
+   AddExisting(menu, "actionRecreateMapLayout");
+}
+
+void MainUi::Impl::BuildWindowsMenu(QMenu* menu)
+{
+   AddExisting(menu, "actionGpsInfo");
+   AddExisting(menu, "actionPlacefileManager", tr("&Placefile Manager"));
+   menu->addSeparator();
+
+   QAction* productAction = productPanel_->toggleViewAction();
+   productAction->setText(tr("Product / &Tilt"));
+   menu->addAction(productAction);
+
+   warningsWindowAction_ = AddToggle(menu,
+                                     tr("&Warnings"),
+                                     [this](bool checked)
+                                     { SetWarningsVisible(checked); });
+   warningsWindowAction_->setEnabled(warningsWindow_ != nullptr);
+   AddNotBuilt(menu, tr("Volume Explorer"));
+   AddNotBuilt(menu, tr("Cross Section"));
+   menu->addSeparator();
+
+   menu->addAction(host_.radarToolbox_->toggleViewAction());
+   QAction* alertsAction = host_.alertDock_->toggleViewAction();
+   alertsAction->setText(tr("&Alerts (full list)"));
+   menu->addAction(alertsAction);
+   menu->addSeparator();
+
+   if (auto* debugMenu = Find<QMenu>("menuDebug"); debugMenu != nullptr)
+   {
+      menu->addMenu(debugMenu);
+   }
+   Add(menu,
+       tr("Use the Original Layout"),
+       [this]() { StageLayout(false, host_.window_); });
+
+   if (warningsWindow_ != nullptr &&
+       GrSettings::Instance().warnings_window().GetStagedOrValue())
+   {
+      // The map area has its real size once the window is up
+      QTimer::singleShot(
+         0, self_, [this]() { SetWarningsVisible(true); });
+   }
+}
+
+void MainUi::Impl::BuildStatusBar()
+{
+   QStatusBar* statusBar = host_.window_->statusBar();
+
+   // Replace the two original boxes, which this bar covers
+   for (QWidget* child : statusBar->findChildren<QWidget*>(
+           QString {}, Qt::FindDirectChildrenOnly))
+   {
+      if (qobject_cast<QSizeGrip*>(child) == nullptr)
+      {
+         statusBar->removeWidget(child);
+      }
+   }
+
+   auto* contents = new QWidget(statusBar);
+   auto* layout   = new QHBoxLayout(contents);
+   layout->setContentsMargins(4, 0, 4, 0);
+   layout->setSpacing(0);
+
+   const QFont font =
+      QFontDatabase::systemFont(QFontDatabase::SystemFont::FixedFont);
+
+   const auto addField = [&](const QString& toolTip,
+                             const char*    textColor,
+                             const QString& widest)
+   {
+      auto* label = new QLabel(contents);
+      label->setFont(font);
+      label->setToolTip(toolTip);
+      label->setStyleSheet(
+         QStringLiteral("color: %1; padding: 0 9px; border-right: 1px solid %2;")
+            .arg(textColor, color::kBorder));
+      // Fixed width keeps the bar from shifting as the mouse moves
+      static constexpr int kPadding_ = 22;
+      label->setMinimumWidth(
+         QFontMetrics {font}.horizontalAdvance(widest) + kPadding_);
+      layout->addWidget(label);
+      return label;
+   };
+
+   azimuthLabel_ = addField(tr("Direction and distance from the radar"),
+                            color::kMuted,
+                            QStringLiteral("000\u00b0 / 000.0 mi"));
+   valueLabel_   = addField(tr("Radar value under the cursor"),
+                          color::kText,
+                          QStringLiteral("-000.0 kts"));
+   heightLabel_ = addField(tr("Height of the beam under the cursor"),
+                           color::kMuted,
+                           QStringLiteral("00,000 ft MSL"));
+   coordinateLabel_ = addField(tr("Latitude and longitude"),
+                               color::kMuted,
+                               QStringLiteral("00.0000, -000.0000"));
+   scaleLabel_ =
+      addField(tr("Map scale"), color::kMuted, QStringLiteral("0000 m/px"));
+
+   layout->addStretch(1);
+
+   for (const QString& name :
+        {QStringLiteral("AVSET --"), QStringLiteral("SAILS --")})
+   {
+      QLabel* label = addField(tr("Not built yet"), color::kDisabled, name);
+      label->setText(name);
+   }
+   pollingLabel_ = addField(tr("Whether new data is being checked for"),
+                            color::kGood,
+                            QStringLiteral("\u25cf Polling"));
+   timeLabel_ =
+      addField(tr("Current time"), color::kText, QStringLiteral("00:00:00Z"));
+
+   statusBar->addWidget(contents, 1);
+
+   static constexpr int kClockIntervalMs_ = 1000;
+   const auto           updateClock       = [this]()
+   {
+      timeLabel_->setText(
+         QString::fromStdString(scwx::util::TimeString(
+                                   scwx::util::time::now(),
+                                   scwx::util::time::default_clock_format(),
+                                   scwx::util::time::current_time_zone(),
+                                   false))
+            .section(QLatin1Char {' '}, 1));
+   };
+   connect(&clockTimer_, &QTimer::timeout, self_, updateClock);
+   clockTimer_.start(kClockIntervalMs_);
+   updateClock();
+}
+
+void MainUi::Impl::RefreshNow()
+{
+   map::MapWidget* map = host_.activeMap_();
+
+   productPanel_->Update(map);
+
+   if (map != nullptr)
+   {
+      smoothingAction_->setChecked(map->GetSmoothingEnabled());
+      smoothingMenuAction_->setChecked(map->GetSmoothingEnabled());
+   }
+
+   showRadarAction_->setChecked(
+      IsLayerDisplayed(types::LayerType::Radar, std::monostate {}));
+
+   for (const WarningToggle& toggle : kWarningToggles_)
+   {
+      warningCheckBoxes_.at(toggle.type_)
+         ->setChecked(IsLayerDisplayed(
+            types::LayerType::Alert,
+            toggle.phenomenon_.value_or(awips::Phenomenon::Tornado)));
+   }
+
+   auto&      productSettings = settings::ProductSettings::Instance();
+   const bool past = productSettings.sti_past_enabled().GetStagedOrValue();
+   const bool forecast =
+      productSettings.sti_forecast_enabled().GetStagedOrValue();
+   stormTracksAction_->setChecked(past || forecast);
+   stormTracksPastAction_->setChecked(past);
+   stormTracksForecastAction_->setChecked(forecast);
+
+   startPollingAction_->setEnabled(!polling_);
+   stopPollingAction_->setEnabled(polling_);
+   pollingLabel_->setText(!polling_ ? tr("\u25a0 Stopped") :
+                          live_     ? tr("\u25cf Polling") :
+                                      tr("\u25cf Archive"));
+   pollingLabel_->setStyleSheet(
+      QStringLiteral("color: %1; padding: 0 9px; border-right: 1px solid %2;")
+         .arg(polling_ && live_ ? color::kGood : color::kAttention,
+              color::kBorder));
+
+   // A new panel layout is added on top of everything else in the map area
+   if (warningsWindow_ != nullptr && warningsWindow_->isVisible())
+   {
+      warningsWindow_->raise();
+   }
+}
+
+void MainUi::Impl::UpdateReadoutNow()
+{
+   const map::MapWidget* map = host_.activeMap_();
+
+   if (map == nullptr)
+   {
+      return;
+   }
+
+   const Readout readout = GetReadout(*map, cursor_);
+
+   azimuthLabel_->setText(
+      readout.azimuth_.isEmpty() ?
+         QString {} :
+         QStringLiteral("%1 / %2").arg(readout.azimuth_, readout.range_));
+   valueLabel_->setText(readout.value_);
+   heightLabel_->setText(readout.height_);
+
+   static constexpr int kDecimals_ = 4;
+   coordinateLabel_->setText(
+      QStringLiteral("%1, %2")
+         .arg(cursor_.latitude_, 0, 'f', kDecimals_)
+         .arg(cursor_.longitude_, 0, 'f', kDecimals_));
+
+   double latitude  = 0.0;
+   double longitude = 0.0;
+   double zoom      = 0.0;
+   double bearing   = 0.0;
+   double pitch     = 0.0;
+   map->GetMapViewParameters(latitude, longitude, zoom, bearing, pitch);
+   scaleLabel_->setText(GetMapScale(latitude, zoom));
+
+   productPanel_->UpdateReadout(readout);
+}
+
+void MainUi::Impl::ApplyPanelPreset(const PanelPreset& preset)
+{
+   const auto& generalSettings = settings::GeneralSettings::Instance();
+
+   if (generalSettings.grid_width().GetValue() != preset.width_ ||
+       generalSettings.grid_height().GetValue() != preset.height_)
+   {
+      host_.applyGrid_(preset.width_, preset.height_);
+   }
+
+   const auto  maps = host_.maps_();
+   QStringList missing {};
+
+   for (std::size_t i = 0; i < preset.products_.size() && i < maps.size(); ++i)
+   {
+      const Product* product = FindProduct(preset.products_.at(i));
+      const auto     resolved = ResolveProduct(*maps.at(i), *product);
+
+      if (resolved.has_value())
+      {
+         host_.selectProduct_(maps.at(i), resolved->group_, resolved->name_);
+      }
+      else
+      {
+         missing.push_back(product->label_);
+      }
+   }
+
+   if (!missing.isEmpty())
+   {
+      QMessageBox::information(
+         host_.window_,
+         tr("Panels"),
+         tr("This radar is not sending %1 right now, so that panel kept its "
+            "product.")
+            .arg(missing.join(QStringLiteral(", "))));
+   }
+
+   self_->Refresh();
+}
+
+void MainUi::Impl::SelectProduct(const Product& product)
+{
+   map::MapWidget* map = host_.activeMap_();
+
+   if (map != nullptr)
+   {
+      const auto resolved = ResolveProduct(*map, product);
+      if (resolved.has_value())
+      {
+         // Stay on the same tilt. Level 2 products share their tilts.
+         const bool keepTilt =
+            map->GetRadarProductGroup() == common::RadarProductGroup::Level2 &&
+            resolved->group_ == common::RadarProductGroup::Level2;
+         const std::optional<float> elevation =
+            keepTilt ? map->GetElevation() : std::nullopt;
+
+         host_.selectProduct_(map, resolved->group_, resolved->name_);
+
+         if (elevation.has_value())
+         {
+            host_.selectElevation_(map, *elevation);
+         }
+      }
+   }
+
+   self_->Refresh();
+}
+
+void MainUi::Impl::SelectTilt(const Tilt& tilt)
+{
+   map::MapWidget* map = host_.activeMap_();
+
+   if (map != nullptr)
+   {
+      if (tilt.elevation_.has_value())
+      {
+         host_.selectElevation_(map, *tilt.elevation_);
+      }
+      else if (!tilt.awipsId_.empty())
+      {
+         host_.selectProduct_(
+            map, common::RadarProductGroup::Level3, tilt.awipsId_);
+      }
+   }
+
+   self_->Refresh();
+}
+
+void MainUi::Impl::SaveAsPanelDefault()
+{
+   const map::MapWidget* activeMap = host_.activeMap_();
+   const auto            maps      = host_.maps_();
+   const auto            it        = std::ranges::find(maps, activeMap);
+
+   if (activeMap == nullptr || it == maps.cend())
+   {
+      return;
+   }
+
+   const auto index = static_cast<std::size_t>(std::distance(maps.cbegin(), it));
+   auto&      mapSettings = settings::MapSettings::Instance();
+
+   // The group first, because the product is checked against it
+   mapSettings.radar_product_group(index).StageValue(
+      common::GetRadarProductGroupName(activeMap->GetRadarProductGroup()));
+   mapSettings.radar_product(index).StageValue(
+      activeMap->GetRadarProductName());
+}
+
+void MainUi::Impl::EditThreshold()
+{
+   map::MapWidget* map = host_.activeMap_();
+
+   if (map == nullptr)
+   {
+      return;
+   }
+
+   const auto [minimum, maximum] = map->GetColorTableRange();
+   if (!(minimum < maximum))
+   {
+      return;
+   }
+
+   const std::optional<float> current = map->GetColorTableThreshold();
+
+   QDialog dialog {host_.window_};
+   dialog.setWindowTitle(tr("Threshold"));
+
+   auto* layout = new QGridLayout(&dialog);
+   auto* enabledBox =
+      new QCheckBox(tr("Hide values below"), &dialog);
+   auto* valueBox = new QDoubleSpinBox(&dialog);
+   auto* buttons  = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+   valueBox->setRange(minimum, maximum);
+   valueBox->setDecimals((maximum - minimum) < 10.0f ? 2 : 1);
+   valueBox->setSingleStep((maximum - minimum) < 10.0f ? 0.05 : 1.0);
+   valueBox->setValue(current.value_or(minimum));
+   valueBox->setSuffix(QStringLiteral(" ") +
+                       QString::fromStdString(map->GetColorTableUnits()));
+   enabledBox->setChecked(current.has_value());
+   valueBox->setEnabled(current.has_value());
+
+   layout->addWidget(enabledBox, 0, 0);
+   layout->addWidget(valueBox, 0, 1);
+   layout->addWidget(buttons, 1, 0, 1, 2);
+
+   connect(enabledBox, &QCheckBox::toggled, valueBox, &QWidget::setEnabled);
+   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+   if (dialog.exec() != QDialog::Accepted)
+   {
+      return;
+   }
+
+   const std::optional<float> threshold =
+      enabledBox->isChecked() ?
+         std::make_optional(static_cast<float>(valueBox->value())) :
+         std::nullopt;
+
+   settings::ProductSettings::Instance().set_color_table_threshold(
+      map->GetRadarProductGroup(), map->GetRadarProductName(), threshold);
+   map->SetColorTableThreshold(threshold);
+}
+
+void MainUi::Impl::Zoom(double delta)
+{
+   const map::MapWidget* activeMap = host_.activeMap_();
+
+   if (activeMap == nullptr)
+   {
+      return;
+   }
+
+   double latitude  = 0.0;
+   double longitude = 0.0;
+   double zoom      = 0.0;
+   double bearing   = 0.0;
+   double pitch     = 0.0;
+   activeMap->GetMapViewParameters(latitude, longitude, zoom, bearing, pitch);
+
+   zoom = std::clamp(zoom + delta, kMinimumZoom_, kMaximumZoom_);
+
+   for (map::MapWidget* map : host_.linkedMaps_())
+   {
+      map->SetMapParameters(latitude, longitude, zoom, bearing, pitch);
+   }
+}
+
+void MainUi::Impl::ResetZoom()
+{
+   const map::MapWidget* activeMap = host_.activeMap_();
+   const auto            radarSite =
+      (activeMap != nullptr) ? activeMap->GetRadarSite() : nullptr;
+
+   if (radarSite == nullptr)
+   {
+      return;
+   }
+
+   for (map::MapWidget* map : host_.linkedMaps_())
+   {
+      map->SetMapParameters(
+         radarSite->latitude(), radarSite->longitude(), kDefaultZoom_, 0.0, 0.0);
+   }
+}
+
+void MainUi::Impl::SetMetricUnits(bool metric)
+{
+   auto& unitSettings = settings::UnitSettings::Instance();
+
+   const auto set = [](auto& variable, std::string name)
+   {
+      boost::to_lower(name);
+      variable.SetValue(name);
+   };
+
+   set(unitSettings.distance_units(),
+       types::GetDistanceUnitsName(metric ? types::DistanceUnits::Kilometers :
+                                            types::DistanceUnits::Miles));
+   set(unitSettings.echo_tops_units(),
+       types::GetEchoTopsUnitsName(metric ? types::EchoTopsUnits::Kilometers :
+                                            types::EchoTopsUnits::Kilofeet));
+   UpdateReadoutNow();
+}
+
+void MainUi::Impl::SetPolling(bool enabled)
+{
+   // Panels share their downloads. All of them have to let go before one stops.
+   for (map::MapWidget* map : host_.maps_())
+   {
+      map->SetAutoRefresh(enabled);
+   }
+
+   polling_ = enabled;
+   self_->Refresh();
+}
+
+void MainUi::Impl::SetStormTracks(bool enabled)
+{
+   auto& productSettings = settings::ProductSettings::Instance();
+   productSettings.sti_past_enabled().StageValue(enabled);
+   productSettings.sti_forecast_enabled().StageValue(enabled);
+   self_->Refresh();
+}
+
+void MainUi::Impl::SetWarningsVisible(bool visible)
+{
+   GrSettings::Instance().warnings_window().StageValue(visible);
+   warningsWindowAction_->setChecked(visible);
+
+   if (visible)
+   {
+      warningsWindow_->RestorePlace();
+      warningsWindow_->show();
+      warningsWindow_->raise();
+   }
+   else
+   {
+      warningsWindow_->hide();
+   }
+}
+
+} // namespace scwx::qt::grui
+
+// NOLINTEND(cppcoreguidelines-owning-memory)

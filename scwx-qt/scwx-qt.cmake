@@ -115,6 +115,21 @@ set(SRC_GL_DRAW source/scwx/qt/gl/draw/draw_item.cpp
                 source/scwx/qt/gl/draw/placefile_text.cpp
                 source/scwx/qt/gl/draw/placefile_triangles.cpp
                 source/scwx/qt/gl/draw/rectangle.cpp)
+# FORK: our own interface code
+set(HDR_GR source/scwx/qt/grui/gr_main_ui.hpp
+           source/scwx/qt/grui/gr_product_panel.hpp
+           source/scwx/qt/grui/gr_products.hpp
+           source/scwx/qt/grui/gr_readout.hpp
+           source/scwx/qt/grui/gr_settings.hpp
+           source/scwx/qt/grui/gr_theme.hpp
+           source/scwx/qt/grui/gr_warnings_window.hpp)
+set(SRC_GR source/scwx/qt/grui/gr_main_ui.cpp
+           source/scwx/qt/grui/gr_product_panel.cpp
+           source/scwx/qt/grui/gr_products.cpp
+           source/scwx/qt/grui/gr_readout.cpp
+           source/scwx/qt/grui/gr_settings.cpp
+           source/scwx/qt/grui/gr_theme.cpp
+           source/scwx/qt/grui/gr_warnings_window.cpp)
 set(HDR_MANAGER source/scwx/qt/manager/alert_manager.hpp
                 source/scwx/qt/manager/download_manager.hpp
                 source/scwx/qt/manager/font_manager.hpp
@@ -543,6 +558,8 @@ set(PROJECT_SOURCES ${HDR_MAIN}
                     ${SRC_GL}
                     ${HDR_GL_DRAW}
                     ${SRC_GL_DRAW}
+                    ${HDR_GR}
+                    ${SRC_GR}
                     ${HDR_MANAGER}
                     ${SRC_MANAGER}
                     ${UI_MAIN}

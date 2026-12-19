@@ -1,4 +1,5 @@
 #include <scwx/qt/manager/settings_manager.hpp>
+#include <scwx/qt/grui/gr_settings.hpp> // FORK: our settings
 #include <scwx/qt/main/application_paths.hpp>
 #include <scwx/qt/map/map_provider.hpp>
 #include <scwx/qt/settings/audio_settings.hpp>
@@ -143,6 +144,7 @@ void SettingsManager::Shutdown()
    dataChanged |= settings::MapSettings::Instance().Shutdown();
    dataChanged |= settings::ProductSettings::Instance().Shutdown();
    dataChanged |= settings::UiSettings::Instance().Shutdown();
+   dataChanged |= grui::GrSettings::Instance().Shutdown(); // FORK
 
    if (dataChanged)
    {
@@ -163,6 +165,7 @@ boost::json::value SettingsManager::Impl::ConvertSettingsToJson()
    settings::TextSettings::Instance().WriteJson(settingsJson);
    settings::UiSettings::Instance().WriteJson(settingsJson);
    settings::UnitSettings::Instance().WriteJson(settingsJson);
+   grui::GrSettings::Instance().WriteJson(settingsJson); // FORK
 
    return settingsJson;
 }
@@ -180,6 +183,7 @@ void SettingsManager::Impl::GenerateDefaultSettings()
    settings::TextSettings::Instance().SetDefaults();
    settings::UiSettings::Instance().SetDefaults();
    settings::UnitSettings::Instance().SetDefaults();
+   grui::GrSettings::Instance().SetDefaults(); // FORK
 }
 
 bool SettingsManager::Impl::LoadSettings(
@@ -198,6 +202,7 @@ bool SettingsManager::Impl::LoadSettings(
    jsonDirty |= !settings::TextSettings::Instance().ReadJson(settingsJson);
    jsonDirty |= !settings::UiSettings::Instance().ReadJson(settingsJson);
    jsonDirty |= !settings::UnitSettings::Instance().ReadJson(settingsJson);
+   jsonDirty |= !grui::GrSettings::Instance().ReadJson(settingsJson); // FORK
 
    return jsonDirty;
 }

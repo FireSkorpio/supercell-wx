@@ -194,7 +194,11 @@ static const std::unordered_map<MapProvider, MapProviderInfo> mapProviderInfo_ {
                      .drawBelow_ {"building"}},
                     {.name_ {"Bright"},
                      .url_ {"https://tiles.openfreemap.org/styles/bright"},
-                     .drawBelow_ {"building"}}}}},
+                     .drawBelow_ {"building"}},
+                    // FORK: dark map without an API key
+                    {.name_ {"Dark"},
+                     .url_ {"https://tiles.openfreemap.org/styles/dark"},
+                     .drawBelow_ {"aeroway-taxiway"}}}}},
    {MapProvider::Unknown, MapProviderInfo {}}};
 
 bool MapStyle::IsValid() const
