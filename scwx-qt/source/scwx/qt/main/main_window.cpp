@@ -7,6 +7,8 @@
 #include <scwx/qt/map/map_popout_frame.hpp>
 
 #include <scwx/qt/gl/gl_context.hpp>
+#include <scwx/qt/grui/gr_main_ui.hpp>  // FORK: GR-style interface
+#include <scwx/qt/grui/gr_settings.hpp> // FORK: GR-style interface
 #include <scwx/qt/main/application.hpp>
 #include <scwx/qt/main/versions.hpp>
 #include <scwx/qt/config/radar_site.hpp>
@@ -326,6 +328,7 @@ public:
    void ConfigureRadarOpacityControls();
    void SyncRadarOpacityControls();
    void SetRadarOpacityPercent(int percent);
+   void ConfigureGrUi(); // FORK: GR-style interface
 
    boost::asio::thread_pool threadPool_ {1u};
 
@@ -349,6 +352,8 @@ public:
    ui::Level3SettingsWidget* level3SettingsWidget_ {nullptr};
 
    bool updatingRadarOpacityControls_ {false};
+
+   std::unique_ptr<grui::MainUi> grUi_ {nullptr}; // FORK: GR-style interface
 
    QLabel* coordinateLabel_ {nullptr};
    QLabel* timeLabel_ {nullptr};
@@ -446,6 +451,8 @@ MainWindow::MainWindow(QWidget* parent) :
     ui(new Ui::MainWindow)
 {
    ui->setupUi(this);
+
+   grui::ApplyFirstRunDefaults(); // FORK: GR-style interface
 
    p->InitializeLayerDisplayActions();
 
@@ -654,6 +661,7 @@ MainWindow::MainWindow(QWidget* parent) :
    p->ConnectAnimationSignals();
    p->ConnectOtherSignals();
    p->UpdateMatchMapStyleFromPanesState(false);
+   p->ConfigureGrUi(); // FORK: GR-style interface
    p->HandleFocusChange(p->activeMap_);
    p->AsyncSetup();
 
@@ -703,7 +711,8 @@ void MainWindow::showEvent(QShowEvent* event)
       const std::string uiState = uiSettings.main_ui_state().GetValue();
 
       restored = restoreState(
-         QByteArray::fromBase64(QByteArray::fromStdString(uiState)));
+         QByteArray::fromBase64(QByteArray::fromStdString(uiState)),
+         grui::WindowStateVersion()); // FORK: each layout has its own state
 
       firstShowEvent = false;
    }
@@ -723,7 +732,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
    uiSettings.main_ui_geometry().StageValue(uiGeometry.data());
 
    // save the UI state
-   QByteArray uiState = saveState().toBase64();
+   QByteArray uiState = saveState(grui::WindowStateVersion()).toBase64(); // FORK
    uiSettings.main_ui_state().StageValue(uiState.data());
 
    p->SavePoppedMapWindowsToSettings();
@@ -2736,6 +2745,12 @@ void MainWindowImpl::ConnectMapSignals()
                QString("%1, %2").arg(latitude).arg(longitude));
             coordinateLabel_->setVisible(true);
 
+            // FORK: GR-style status bar
+            if (grUi_ != nullptr)
+            {
+               grUi_->UpdateCursor(coordinate);
+            }
+
             for (auto& map : maps_)
             {
                map->UpdateMouseCoordinate(coordinate);
@@ -3799,6 +3814,59 @@ void MainWindowImpl::UpdateRadarProductSettings()
 
    mainWindow_->ui->actionRadarWireframe->setChecked(
       activeMap_->GetRadarWireframeEnabled());
+
+   // FORK: every change of panel, product, tilt and sweep ends up here
+   if (grUi_ != nullptr)
+   {
+      grUi_->Refresh();
+   }
+}
+
+// FORK: GR-style interface. The rest of it is in scwx/qt/grui.
+void MainWindowImpl::ConfigureGrUi()
+{
+   if (!grui::IsLayoutEnabled())
+   {
+      grui::AddLayoutSwitch(mainWindow_->ui->menuView);
+      return;
+   }
+
+   grUi_ = std::make_unique<grui::MainUi>(grui::MainUiHost {
+      .window_        = mainWindow_,
+      .radarToolbox_  = mainWindow_->ui->radarToolboxDock,
+      .alertDock_     = alertDockWidget_,
+      .siteFavorites_ = radarSitePresetsMenu_,
+      .activeMap_     = [this]() { return activeMap_; },
+      .maps_          = [this]() { return maps_; },
+      .linkedMaps_ =
+         [this]()
+      {
+         SyncMapPaneViewLinkStateSize();
+
+         std::vector<map::MapWidget*> linkedMaps {};
+         bool                         activeIsLinked = false;
+
+         for (std::size_t i = 0; i < maps_.size(); ++i)
+         {
+            if (mapPaneViewLinked_.at(i))
+            {
+               linkedMaps.push_back(maps_.at(i));
+               activeIsLinked |= (maps_.at(i) == activeMap_);
+            }
+         }
+
+         return activeIsLinked ? linkedMaps :
+                                 std::vector<map::MapWidget*> {activeMap_};
+      },
+      .selectProduct_ =
+         [this](map::MapWidget*           mapWidget,
+                common::RadarProductGroup group,
+                const std::string&        productName)
+      { SelectRadarProduct(mapWidget, group, productName, 0); },
+      .selectElevation_ = [this](map::MapWidget* mapWidget, float elevation)
+      { SelectElevation(mapWidget, elevation); },
+      .applyGrid_ = [this](std::int64_t width, std::int64_t height)
+      { ApplyMapGridPreset(width, height); }});
 }
 
 void MainWindowImpl::UpdateRadarSite()

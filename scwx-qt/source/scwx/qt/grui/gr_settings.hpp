@@ -1,0 +1,61 @@
+#pragma once
+
+#include <scwx/qt/settings/settings_category.hpp>
+#include <scwx/qt/settings/settings_variable.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace scwx::qt::grui
+{
+
+/**
+ * Settings for the GR-style interface. Saved in the "gr" category of
+ * settings.json, separate from the upstream categories.
+ */
+class GrSettings : public settings::SettingsCategory
+{
+public:
+   explicit GrSettings();
+   ~GrSettings() override;
+
+   GrSettings(const GrSettings&)            = delete;
+   GrSettings& operator=(const GrSettings&) = delete;
+
+   GrSettings(GrSettings&&) noexcept;
+   GrSettings& operator=(GrSettings&&) noexcept;
+
+   // GR-style menus, toolbar and panels. When false, the original Supercell Wx
+   // layout is used. Applies at the next start.
+   [[nodiscard]] settings::SettingsVariable<bool>& layout_enabled() const;
+   // Dark theme that goes with the layout. When false, the theme from the
+   // settings dialog is used.
+   [[nodiscard]] settings::SettingsVariable<bool>& dark_theme() const;
+   // White outline around the active panel
+   [[nodiscard]] settings::SettingsVariable<bool>& panel_outline() const;
+   [[nodiscard]] settings::SettingsVariable<bool>& warnings_window() const;
+   // "x,y,width,height" inside the map area
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   warnings_window_geometry() const;
+   // Version of the one-time first run choices that were already applied
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   first_run_version() const;
+
+   bool Shutdown();
+
+   static GrSettings& Instance();
+
+private:
+   class Impl;
+   std::unique_ptr<Impl> p;
+};
+
+/**
+ * One-time choices for the first start with the GR-style layout. Picks the dark
+ * map style of the selected map provider. Does nothing on later starts, so a
+ * style chosen afterward is kept.
+ */
+void ApplyFirstRunDefaults();
+
+} // namespace scwx::qt::grui
