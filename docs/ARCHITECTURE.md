@@ -1,0 +1,151 @@
+# How the app is put together
+
+This is a working map of the code for our fork: what lives where, how radar data gets from the
+internet to the screen, and where our own code goes. It describes the code at upstream commit
+`548ffc41`. Upstream's own overview is in [AGENTS.md](../AGENTS.md), and the build steps are in
+[BUILD.md](BUILD.md).
+
+Paths below are short forms:
+
+- `qt/` means `scwx-qt/source/scwx/qt/`
+- `wxdata/` means the folder of that name at the top of the repo
+
+## The two halves
+
+| Part | What it does | Uses Qt? |
+|---|---|---|
+| `wxdata/` | Downloads and decodes weather data. NEXRAD Level 2 and Level 3, warning text, GR placefiles, color tables. | No |
+| `scwx-qt/` | The program itself: windows, maps, drawing, settings, sound. | Yes |
+
+Keep to that split. Anything that only reads or computes weather data belongs in the `wxdata` style of
+code, with no Qt in it, so it can be tested without opening a window.
+
+### Inside `qt/`
+
+| Folder | Job |
+|---|---|
+| `main/` | Start-up (`main.cpp`), the main window, theme, version info |
+| `manager/` | Long-lived services, one of each: radar data, timeline, alerts, placefiles, settings, hotkeys, GPS, sound |
+| `view/` | Turns one radar product into triangles and numbers ready to draw |
+| `map/` | The map panel and every layer drawn on it |
+| `gl/`, `scwx-qt/gl/` | OpenGL helpers, and the shader files |
+| `model/` | Tables and lists shown in the interface (layers, alerts, radar sites, placefiles) |
+| `settings/` | Every saved setting, its default and its limits |
+| `ui/` | Dialogs, docks and buttons |
+| `grui/` | **Ours.** See "Where our code goes" |
+
+`main/main_window.cpp` (about 4,200 lines) connects all of it. It and `map/map_widget.cpp` (about 3,400
+lines) are the two files most likely to conflict when we pull upstream, so we touch them as little as we can.
+
+## From download to screen
+
+1. **Ask for data.** A `ProviderManager` (inside `manager/radar_product_manager.cpp`) polls for new files.
+   There is one for Level 2 archive files, one for Level 2 chunks, and one for each Level 3 product in use.
+   The addresses it polls are defined in `wxdata/include/scwx/provider/`.
+   - Level 2 archive: the `unidata-nexrad-level2` bucket
+   - Level 2 live chunks: the `unidata-nexrad-level2-chunks` bucket. These arrive during the scan, which is
+     why a low tilt can appear before the volume is finished.
+   - Level 3: AWS, with NWS and Iowa State style servers also supported
+2. **Announce it.** `RadarProductManager::NewDataAvailable` fires. There is one `RadarProductManager` for
+   each radar site, shared by all panels on that site, so four panels do not download four times.
+3. **Decode it.** The file is parsed on a worker thread by `wxdata` and kept in a limited cache
+   (`manager/product_datastore.cpp`).
+4. **Choose the sweep.** Each panel (`map::MapWidget`) owns a `view::RadarProductView`. Level 2 uses
+   `level2_product_view.cpp`. Level 3 uses `level3_radial_view.cpp` or `level3_raster_view.cpp`.
+   `ComputeSweep()` picks the tilt, works out the corner positions of every bin, and fills the color lookup table.
+   It runs on a worker thread and holds `sweep_mutex()` while it does.
+5. **Draw it.** `SweepComputed` tells `map/radar_product_layer.cpp` to copy the result to the graphics card.
+   The shaders `gl/radar.vert` and `gl/radar.frag` then place it and color it.
+
+Looping and stepping go through `manager/timeline_manager.cpp`. It sends one selected time to every panel,
+waits for all of them to have that sweep, then moves on. That is what keeps panels in step.
+
+## Layers
+
+Each panel draws a stack of layers on top of the base map. `model/layer_model.cpp` owns the order, which
+panels show which layer, and the opacity. It is saved in `layers.json`.
+
+| Layer | File |
+|---|---|
+| Radar | `map/radar_product_layer.cpp` |
+| Warning polygons, one layer for each type (tornado, severe, flash flood, marine, snow squall) | `map/alert_layer.cpp` |
+| Placefiles, one layer each | `map/placefile_layer.cpp` |
+| Storm tracks from Level 3 | `map/overlay_product_layer.cpp` |
+| Radar sites, range ring, location markers | `map/radar_site_layer.cpp`, `radar_range_layer.cpp`, `marker_layer.cpp` |
+| Color bar | `map/color_table_layer.cpp` |
+| Product name, time, compass, active panel outline | `map/overlay_layer.cpp` |
+| Drawing and measuring | `map/map_annotation_layer.cpp` |
+
+A new kind of layer copies the pattern in `map/draw_layer.cpp`, then gets an entry in
+`types/layer_types.hpp` and a case in `MapWidgetImpl::AddLayer`.
+
+The base map is MapLibre. The list of styles for each provider is in `map/map_provider.cpp`. The
+`drawBelow_` entry on a style decides which map lines stay on top of the radar.
+
+## Warnings
+
+`manager/text_event_manager.cpp` collects warning text. `wxdata/.../awips/` decodes the type, polygon,
+damage tags and expiry. From there it goes three ways:
+
+- `map/alert_layer.cpp` draws the polygons
+- `model/alert_model.cpp` fills the alerts table
+- `manager/alert_manager.cpp` plays a sound when a warning covers the chosen location
+
+A confirmed or emergency tornado warning is still the one "Tornado" type, with a tag. There is no separate
+layer for it, so it cannot be turned on and off by itself yet.
+
+## Placefiles
+
+`wxdata/.../gr/placefile.cpp` reads the GRLevelX placefile format. `manager/placefile_manager.cpp` downloads
+and refreshes them, and the list is saved in `placefiles.json`. A Spotter Network feed fits here. Its link
+contains a private ID, so it stays in that local file and never goes in the repo.
+
+## Color tables
+
+`wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
+`scwx-qt/res/palettes/wct/`, and `settings/palette_settings.cpp` maps each product to a default.
+
+## Settings and saved files
+
+`manager/settings_manager.cpp` reads and writes `settings.json`. Each category is a class in `settings/`.
+A category lists its variables with a default and a check, and bad values fall back to the default.
+
+On this PC the folder is `~/wx/box-home/.local/share/Supercell Wx/`:
+
+| File | Holds |
+|---|---|
+| `settings.json` | Settings, including the map API key |
+| `layers.json` | Layer order and visibility |
+| `placefiles.json` | Placefile links |
+| `radar-presets.json` | Favorite radar sites |
+| `location-markers.json` | Saved markers |
+
+None of these belong in the repo.
+
+## Where our code goes
+
+Our own code goes in **`qt/grui/`**, in the namespace `scwx::qt::grui`. (Plain `gr` is taken: upstream
+uses it for GR placefiles in `wxdata`.) The rules:
+
+1. New features get new files there.
+2. An edit to an upstream file is a hook: a line or two that calls our code. Each one is marked so it can be found:
+   ```cpp
+   // FORK: short reason
+   ```
+   `git grep "FORK:"` lists every one. After pulling upstream, check each of them still makes sense.
+3. Our settings live in our own category, `gr`, so they never collide with upstream's.
+4. Everything new can be turned off and leaves the original behavior in place.
+
+### Which upstream files each milestone needs to touch
+
+| Milestone | Upstream files | Why |
+|---|---|---|
+| Dark look and GR-style layout | `main/main_window.cpp`, `main/theme.cpp`, `manager/settings_manager.cpp`, `map/map_widget.*`, `map/map_provider.cpp`, `map/overlay_layer.cpp`, `scwx-qt.cmake` | Start our interface, apply the dark theme, save our settings, read values under the cursor |
+| Level 2 extras (storm relative velocity, dealiasing, rotation) | `map/map_widget.cpp`, `view/level2_product_view.cpp` | Let a panel show a product we compute ourselves |
+| New map layers (storm reports, spotters, lightning) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |
+| Warning options (confirmed and emergency on their own) | `map/alert_layer.cpp` | Filter by tag |
+
+### Pulling upstream
+
+Upstream is the `upstream` remote, branch `develop`. Merge it into a branch, build, and run the app before it
+goes anywhere near our own `develop`.
