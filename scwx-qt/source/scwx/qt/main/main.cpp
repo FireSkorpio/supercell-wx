@@ -30,6 +30,7 @@
 
 #include <aws/core/Aws.h>
 #include <boost/asio.hpp>
+#include <cpr/async.h> // FORK
 #include <fmt/format.h>
 #if defined(__GLIBC__)
 #   include <malloc.h>
@@ -144,6 +145,12 @@ int main(int argc, char* argv[])
 
    scwx::network::cpr::SetUserAgent(fmt::format(
       "SupercellWx/{} ({})", scwx::qt::main::kVersionString_, osName));
+
+   // FORK: by default a burst of requests waits for a single thread, so warnings
+   // for a past event took most of an hour
+   static constexpr std::size_t kMinDownloads_ = 4;
+   static constexpr std::size_t kMaxDownloads_ = 8;
+   cpr::async::startup(kMinDownloads_, kMaxDownloads_);
 
    // Enable internationalization support
    QTranslator translator;
