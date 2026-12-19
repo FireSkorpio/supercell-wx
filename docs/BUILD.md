@@ -147,8 +147,29 @@ every 5 seconds:
 
 This is a short sample, not a long-session measurement.
 
+### Clean rebuild, 2026-12-19
+
+Steps 1 to 6 run exactly as written, in a new box and an empty folder. Only the
+box name and folder were changed, so the working copy was not touched. No step
+failed or needed anything extra.
+
+| Step | Time |
+| --- | --- |
+| 1-2. Box and build tools | 3 min |
+| 3. Source and submodules | 8 min |
+| 4. Qt | 1 min |
+| 5. Conan libraries and configure | 11 min |
+| 6. App, `ninja -j2` | 35 min |
+| **Total** | **58 min** |
+
+Largest single process in step 6: 1.6 GB. Lowest free RAM on the PC: 402 MB, with
+a browser open and about 5.6 GB of swap in use. Close the browser and games first.
+Source plus build output is 9.5 GB, and the box home folder is 1.6 GB.
+
 ## Status
 
-- KEVX: confirmed on screen 2026-12-15.
-- KTLH: pending. The radar was down that day (NWS notice, no repair estimate).
-- Spotter Network placefile: pending, no feed yet.
+- Clean rebuild from this guide: works, 2026-12-19.
+- KTLH and KEVX live Level II (REF and VEL): both loaded in the rebuilt app on
+  2026-12-19, on a virtual screen with software rendering.
+- Dylan's on-screen check: KEVX confirmed 2026-12-15, KTLH still to confirm.
+- Spotter Network placefile: deferred, no feed yet.
