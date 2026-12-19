@@ -2,7 +2,7 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
-## Milestone 4: intercept tool and storm updates (waiting for a test on the real PC)
+## Milestone 4: intercept tool and storm updates (tried on the real PC)
 
 Added:
 
