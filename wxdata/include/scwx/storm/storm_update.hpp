@@ -37,6 +37,7 @@ struct StormUpdate
    const util::time_zone*       timeZone_ {nullptr};
    std::string                  place_ {};
    common::Coordinate           position_ {};
+   bool                         atRotation_ {false}; // Not the storm middle
    std::optional<Motion>        motion_ {};
    std::vector<TownArrival>     towns_ {};
    bool                         warningsKnown_ {true};
@@ -45,6 +46,7 @@ struct StormUpdate
    std::optional<Rotation>      rotation_ {};
    std::optional<Hail>          hail_ {};
    std::optional<int>           maxDbz_ {};
+   bool                         lost_ {false}; // Not in the newest scan
 };
 
 /** Plain text for a chat or a radio call. */

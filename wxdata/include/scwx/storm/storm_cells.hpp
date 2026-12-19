@@ -29,6 +29,7 @@ struct Rotation
    int                maxKnots_ {};
    bool               tvs_ {false};  // Tornado vortex signature
    common::Coordinate position_ {};
+   TimePoint          time_ {}; // When it was there, about
 };
 
 /** What the hail algorithm of the radar expects. */

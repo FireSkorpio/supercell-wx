@@ -1,5 +1,6 @@
 #include <scwx/storm/storm_cells.hpp>
 #include <scwx/spotter/spotter_tracker.hpp>
+#include <scwx/util/time.hpp>
 #include <scwx/wsr88d/rpg/graphic_product_message.hpp>
 #include <scwx/wsr88d/rpg/rpg_types.hpp>
 #include <scwx/wsr88d/rpg/storm_id_symbol_packet.hpp>
@@ -115,6 +116,35 @@ GetStormCells(const wsr88d::rpg::StormTrackingInformationMessage& message,
    return cells;
 }
 
+// The table is stamped with the start of the scan, but shows where the rotation
+// was at the last low sweep. That one is near three quarters of the scan. Against
+// the velocity data of KINX on 2024-05-07 and KDGX on 2023-03-25 this put it within
+// 1 to 2 miles, where the start of the scan put it 3 to 4 miles ahead.
+static TimePoint GetRotationTime(const wsr88d::rpg::GraphicProductMessage& message)
+{
+   const auto description = message.description_block();
+   if (description == nullptr)
+   {
+      return {};
+   }
+
+   static constexpr double kPartOfScan_ = 0.75;
+   static constexpr auto   kLongestScan_ = std::chrono::minutes {15};
+
+   const TimePoint start =
+      util::TimePoint(description->volume_scan_date(),
+                      description->volume_scan_start_time() * 1000);
+   const TimePoint end =
+      util::TimePoint(description->generation_date_of_product(),
+                      description->generation_time_of_product() * 1000);
+   if (end <= start || end - start > kLongestScan_)
+   {
+      return start;
+   }
+   return start + std::chrono::duration_cast<TimePoint::duration>(
+                     (end - start) * kPartOfScan_);
+}
+
 void AddRotation(std::vector<StormCell>&                   cells,
                  const wsr88d::rpg::GraphicProductMessage& message,
                  const common::Coordinate&                 radar)
@@ -128,6 +158,8 @@ void AddRotation(std::vector<StormCell>&                   cells,
 
    // The radar names the nearest storm, however far that is
    static constexpr double kFarthestMiles_ = 12.0;
+
+   const TimePoint time = GetRotationTime(message);
 
    ForEachTableLine(
       message,
@@ -151,6 +183,7 @@ void AddRotation(std::vector<StormCell>&                   cells,
          rotation.lowLevelKnots_ = std::stoi(match[6]);
          rotation.maxKnots_      = std::stoi(match[7]);
          rotation.tvs_           = match[8] == "Y";
+         rotation.time_          = time;
          rotation.position_      = MoveAlong(
             radar,
             std::stod(match[1]),

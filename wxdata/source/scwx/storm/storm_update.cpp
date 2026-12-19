@@ -93,7 +93,8 @@ std::string GetStormUpdateText(const StormUpdate& update)
                   GetClockText(update.time_, update.timeZone_, true),
                   update.title_);
 
-   text += fmt::format("Location: {}{:.3f}, {:.3f}\n",
+   text += fmt::format("{}: {}{:.3f}, {:.3f}\n",
+                       update.atRotation_ ? "Rotation at" : "Location",
                        update.place_.empty() ? "" : update.place_ + " / ",
                        update.position_.latitude_,
                        update.position_.longitude_);
@@ -124,7 +125,7 @@ std::string GetStormUpdateText(const StormUpdate& update)
 
    if (!update.warningsKnown_)
    {
-      text += "Warnings: not checked\n";
+      text += "Warnings: not loaded\n";
    }
    else if (update.warnings_.empty())
    {
@@ -181,7 +182,7 @@ std::string GetStormUpdateText(const StormUpdate& update)
    if (update.rotation_.has_value())
    {
       const Rotation& rotation = *update.rotation_;
-      text += fmt::format("Rotation: {} kt low-level, strength {}{}\n",
+      text += fmt::format("Rotation: {} kt low-level, strength rank {}{}\n",
                           rotation.lowLevelKnots_,
                           rotation.rankText_,
                           rotation.tvs_ ? ", TVS" : "");
@@ -194,11 +195,12 @@ std::string GetStormUpdateText(const StormUpdate& update)
    if (update.scanTime_.has_value())
    {
       text += fmt::format(
-         "Radar scan: {}{}\n",
+         "Radar scan: {}{}{}\n",
          GetClockText(*update.scanTime_, update.timeZone_, false),
          update.maxDbz_.has_value() ?
             fmt::format(", {} dBZ max", *update.maxDbz_) :
-            "");
+            "",
+         update.lost_ ? ", not found since then" : "");
    }
 
    text.pop_back();

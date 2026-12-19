@@ -3,11 +3,13 @@
 #include <scwx/storm/storm_math.hpp>
 #include <scwx/storm/storm_update.hpp>
 #include <scwx/storm/town_list.hpp>
+#include <scwx/util/time.hpp>
 #include <scwx/wsr88d/level3_file.hpp>
 #include <scwx/wsr88d/rpg/graphic_product_message.hpp>
 #include <scwx/wsr88d/rpg/storm_tracking_information_message.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <sstream>
 
 #include <gtest/gtest.h>
@@ -203,6 +205,12 @@ TEST(StormCellsTest, RealRotationAndHailProducts)
    EXPECT_EQ(u5->rotation_->lowLevelKnots_, 29);
    EXPECT_EQ(u5->rotation_->maxKnots_, 31);
    EXPECT_FALSE(u5->rotation_->tvs_);
+   // Seen late in the scan, not at its start
+   const auto start = scwx::util::TimePoint(
+      rotation->description_block()->volume_scan_date(),
+      rotation->description_block()->volume_scan_start_time() * 1000);
+   EXPECT_GT(u5->rotation_->time_, start + std::chrono::minutes {1});
+   EXPECT_LT(u5->rotation_->time_, start + std::chrono::minutes {10});
    ASSERT_TRUE(u5->hail_.has_value());
    EXPECT_EQ(u5->hail_->severePercent_, 50);
    EXPECT_EQ(u5->hail_->anyPercent_, 100);
@@ -327,8 +335,18 @@ TEST(StormUpdateTest, Text)
              "Passes near: Middleton 3:01 AM, Easton 3:43 AM\n"
              "Warning: Tornado Warning (confirmed) until 3:16 AM\n"
              "Hail: radar up to 2.00 in (80% severe), warned for 2.75 in\n"
-             "Rotation: 75 kt low-level, strength 14L, TVS\n"
+             "Rotation: 75 kt low-level, strength rank 14L, TVS\n"
              "Radar scan: 2:43 AM, 63 dBZ max");
+
+   // Says so when it follows the rotation, lost the storm or has no warnings
+   update.atRotation_    = true;
+   update.lost_          = true;
+   update.warningsKnown_ = false;
+   update.warnings_.clear();
+   const std::string text = GetStormUpdateText(update);
+   EXPECT_NE(text.find("\nRotation at: 10 mi W of"), std::string::npos);
+   EXPECT_NE(text.find("\nWarnings: not loaded\n"), std::string::npos);
+   EXPECT_TRUE(text.ends_with("63 dBZ max, not found since then"));
 
    StormUpdate empty {};
    empty.title_ = "Picked point";
