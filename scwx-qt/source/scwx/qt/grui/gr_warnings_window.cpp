@@ -2,6 +2,7 @@
 #include <scwx/awips/impact_based_warnings.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/grui/gr_theme.hpp>
+#include <scwx/qt/manager/timeline_manager.hpp>
 #include <scwx/qt/model/alert_model.hpp>
 #include <scwx/qt/types/qt_types.hpp>
 #include <scwx/util/time.hpp>
@@ -117,7 +118,7 @@ public:
          if (index.column() == ToInt(Column::EndTime))
          {
             return QString::fromStdString(scwx::util::TimeString(
-                      EndTime(sourceIndex.row()),
+                      Time(sourceIndex.row(), Column::EndTime),
                       scwx::util::time::default_clock_format(),
                       scwx::util::time::current_time_zone(),
                       false))
@@ -166,19 +167,31 @@ protected:
    filterAcceptsRow(int                sourceRow,
                     const QModelIndex& /* sourceParent */) const override
    {
-      return TypeOfRow(sourceRow) != WarningType::Unknown &&
-             EndTime(sourceRow) >= scwx::util::time::now();
+      if (TypeOfRow(sourceRow) == WarningType::Unknown)
+      {
+         return false;
+      }
+
+      // For a past event, what was active then
+      const auto selected = timelineManager_->GetSelectedTime();
+      return selected == std::chrono::system_clock::time_point {} ?
+                Time(sourceRow, Column::EndTime) >= scwx::util::time::now() :
+                Time(sourceRow, Column::StartTime) <= selected &&
+                   Time(sourceRow, Column::EndTime) >= selected;
    }
 
 private:
    [[nodiscard]] std::chrono::system_clock::time_point
-   EndTime(int sourceRow) const
+   Time(int sourceRow, Column column) const
    {
       return sourceModel()
-         ->data(sourceModel()->index(sourceRow, ToInt(Column::EndTime)),
+         ->data(sourceModel()->index(sourceRow, ToInt(column)),
                 types::ItemDataRole::TimePointRole)
          .value<std::chrono::system_clock::time_point>();
    }
+
+   std::shared_ptr<manager::TimelineManager> timelineManager_ {
+      manager::TimelineManager::Instance()};
 
    static QString NameOf(WarningType type)
    {
@@ -416,6 +429,10 @@ WarningsWindow::WarningsWindow(model::AlertModel* alertModel, QWidget* parent) :
            this,
            [this]() { proxyModel_->Reevaluate(); });
    refreshTimer->start(kRefreshMs_);
+   connect(manager::TimelineManager::Instance().get(),
+           &manager::TimelineManager::SelectedTimeUpdated,
+           this,
+           [this]() { proxyModel_->Reevaluate(); });
 
    resize(kDefaultWidth_, kDefaultHeight_);
    openWidth_  = kDefaultWidth_;
