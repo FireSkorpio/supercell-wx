@@ -32,7 +32,7 @@ code, with no Qt in it, so it can be tested without opening a window.
 | `model/` | Tables and lists shown in the interface (layers, alerts, radar sites, placefiles) |
 | `settings/` | Every saved setting, its default and its limits |
 | `ui/` | Dialogs, docks and buttons |
-| `gr/` | **Ours.** See "Where our code goes" |
+| `grui/` | **Ours.** See "Where our code goes" |
 
 `main/main_window.cpp` (about 4,200 lines) connects all of it. It and `map/map_widget.cpp` (about 3,400
 lines) are the two files most likely to conflict when we pull upstream, so we touch them as little as we can.
@@ -124,7 +124,8 @@ None of these belong in the repo.
 
 ## Where our code goes
 
-Our own code goes in **`qt/gr/`**, in the namespace `scwx::qt::gr`. The rules:
+Our own code goes in **`qt/grui/`**, in the namespace `scwx::qt::grui`. (Plain `gr` is taken: upstream
+uses it for GR placefiles in `wxdata`.) The rules:
 
 1. New features get new files there.
 2. An edit to an upstream file is a hook: a line or two that calls our code. Each one is marked so it can be found:
