@@ -126,9 +126,18 @@ public:
          }
       }
 
-      if (role == Qt::ToolTipRole && index.column() == ToInt(Column::Counties))
+      if (role == Qt::ToolTipRole)
       {
-         return QSortFilterProxyModel::data(index, Qt::DisplayRole);
+         // The whole row, for what does not fit
+         return QObject::tr("%1\n%2\nUntil %3")
+            .arg(NameOf(TypeOfRow(sourceIndex.row())),
+                 QSortFilterProxyModel::data(
+                    index.siblingAtColumn(ToInt(Column::Counties)),
+                    Qt::DisplayRole)
+                    .toString(),
+                 data(index.siblingAtColumn(ToInt(Column::EndTime)),
+                      Qt::DisplayRole)
+                    .toString());
       }
 
       return QSortFilterProxyModel::data(index, role);

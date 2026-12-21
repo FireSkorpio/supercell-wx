@@ -182,4 +182,17 @@ QIcon MakeIcon(const QString& shapes)
    return icon;
 }
 
+QString MakeToolTip(const QString& text)
+{
+   return QStringLiteral("<p style='white-space: normal'>%1</p>")
+      .arg(text.toHtmlEscaped());
+}
+
+QString MakeToolTip(const QString& name, const QString& description)
+{
+   // Rich text, so that long ones wrap
+   return QStringLiteral("<p style='white-space: normal'><b>%1</b><br>%2</p>")
+      .arg(name.toHtmlEscaped(), description.toHtmlEscaped());
+}
+
 } // namespace scwx::qt::grui

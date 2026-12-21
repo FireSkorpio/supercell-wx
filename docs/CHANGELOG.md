@@ -2,6 +2,31 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Link panels and hover labels
+
+Added:
+
+- Link panels (toolbar button or Panels menu, on by default). Tilt, smoothing,
+  threshold and map style change on all panels together. Each panel keeps its own
+  product. The choice is saved.
+- Hover labels say what each button, checkbox and number is and what it does,
+  also for things that are not built yet.
+
+Changed:
+
+- Level 3 velocity lists all of its tilts. Radars split them over two products,
+  and the higher ones were missing or blank.
+- Level 3 storm relative velocity lists one tilt, because radars stopped sending
+  the others.
+
+Limits:
+
+- A panel without the chosen tilt uses the closest one it has. Level 3 products stop
+  at 3.1 degrees, and storm relative velocity only has the lowest tilt for now.
+- A threshold is shared by panels with the same product. 20 dBZ means nothing to
+  a velocity panel.
+- A panel with "Link view" turned off in its right-click menu is left alone.
+
 ## Milestone 4: intercept tool and storm updates (tried on the real PC)
 
 Added:
