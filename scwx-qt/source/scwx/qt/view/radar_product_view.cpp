@@ -87,6 +87,12 @@ RadarProductView::color_table_legend() const // FORK
    return color_table_lut();
 }
 
+std::string
+RadarProductView::GetLevelNote(std::uint16_t /* level */) const // FORK
+{
+   return {};
+}
+
 std::uint16_t RadarProductView::color_table_min() const
 {
    return kDefaultColorTableMin_;

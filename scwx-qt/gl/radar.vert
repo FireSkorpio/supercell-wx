@@ -12,7 +12,9 @@ layout (location = 2) in uint aCfpMoment;
 uniform mat4 uMVPMatrix;
 uniform vec2 uOriginLatLong;
 
-out float dataMoment;
+// FORK: Measured inside of the triangle. Outside of it, a smoothed value could be
+// far off, up to the colors of another precipitation type.
+centroid out float dataMoment;
 out float cfpMoment;
 
 vec2 latLngToDeltaScreenCoordinate(in vec2 latLng)

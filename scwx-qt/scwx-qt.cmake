@@ -131,6 +131,7 @@ set(HDR_GR source/scwx/qt/grui/gr_chaser_layer.hpp
            source/scwx/qt/grui/gr_report_manager.hpp
            source/scwx/qt/grui/gr_distance_layer.hpp
            source/scwx/qt/grui/gr_distance_tool.hpp
+           source/scwx/qt/grui/gr_precip_types.hpp
            source/scwx/qt/grui/gr_freezing_level.hpp
            source/scwx/qt/grui/gr_storm_layer.hpp
            source/scwx/qt/grui/gr_storm_manager.hpp
@@ -152,6 +153,7 @@ set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
            source/scwx/qt/grui/gr_report_manager.cpp
            source/scwx/qt/grui/gr_distance_layer.cpp
            source/scwx/qt/grui/gr_distance_tool.cpp
+           source/scwx/qt/grui/gr_precip_types.cpp
            source/scwx/qt/grui/gr_freezing_level.cpp
            source/scwx/qt/grui/gr_storm_layer.cpp
            source/scwx/qt/grui/gr_storm_manager.cpp

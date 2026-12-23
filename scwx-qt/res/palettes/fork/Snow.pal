@@ -1,0 +1,13 @@
+; Reflectivity where the ground gets snow, made for this fork
+
+Units: dBZ
+Step: 10
+
+Color: -20   20  30  45
+Color: 0     25  50 100
+Color: 10    30  85 170
+Color: 20    50 135 240
+Color: 30    95 195 255
+Color: 40   185 235 255
+Color: 50   255 255 255
+Color: 75   255 255 255

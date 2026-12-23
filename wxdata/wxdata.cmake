@@ -113,10 +113,15 @@ set(HDR_SPOTTER include/scwx/spotter/spotter_network_provider.hpp
 set(SRC_SPOTTER source/scwx/spotter/spotter_network_provider.cpp
                 source/scwx/spotter/spotter_tracker.cpp
                 source/scwx/spotter/spotter_types.cpp)
+set(HDR_GRIB include/scwx/grib/grib_field.hpp
+             include/scwx/grib/lambert_grid.hpp)
+set(SRC_GRIB source/scwx/grib/grib_field.cpp
+             source/scwx/grib/lambert_grid.cpp)
 set(HDR_STORM include/scwx/storm/column_scan.hpp
               include/scwx/storm/freezing_level.hpp
               include/scwx/storm/hail.hpp
               include/scwx/storm/live_table.hpp
+              include/scwx/storm/precip_type.hpp
               include/scwx/storm/storm_cells.hpp
               include/scwx/storm/storm_math.hpp
               include/scwx/storm/storm_reports.hpp
@@ -129,6 +134,7 @@ set(SRC_STORM source/scwx/storm/column_scan.cpp
               source/scwx/storm/freezing_level.cpp
               source/scwx/storm/hail.cpp
               source/scwx/storm/live_table.cpp
+              source/scwx/storm/precip_type.cpp
               source/scwx/storm/storm_cells.cpp
               source/scwx/storm/storm_math.cpp
               source/scwx/storm/storm_reports.cpp
@@ -313,6 +319,8 @@ add_library(wxdata OBJECT ${HDR_AWIPS}
                           ${SRC_PROVIDER}
                           ${HDR_SPOTTER}
                           ${SRC_SPOTTER}
+                          ${HDR_GRIB}
+                          ${SRC_GRIB}
                           ${HDR_STORM}
                           ${SRC_STORM}
                           ${HDR_TYPES}

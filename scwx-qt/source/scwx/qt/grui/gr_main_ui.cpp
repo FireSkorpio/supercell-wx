@@ -8,6 +8,7 @@
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/grui/gr_readout.hpp>
 #include <scwx/qt/grui/gr_report_manager.hpp>
+#include <scwx/qt/grui/gr_precip_types.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/grui/gr_storm_manager.hpp>
 #include <scwx/qt/grui/gr_distance_tool.hpp>
@@ -270,6 +271,7 @@ public:
    void ResetZoom();
    void SaveAsPanelDefault();
    void SelectProduct(const Product& product);
+   void SetPrecipTypes(bool enabled);
    void SelectTilt(const Tilt& tilt);
    void SetMetricUnits(bool metric);
    void SetPolling(bool enabled);
@@ -393,6 +395,7 @@ public:
    std::shared_ptr<FreezingLevels> freezingLevels_ {FreezingLevels::Instance()};
    std::shared_ptr<ReportManager> reportManager_ {ReportManager::Instance()};
    std::shared_ptr<DistanceTool>  distanceTool_ {DistanceTool::Instance()};
+   std::shared_ptr<PrecipTypes>   precipTypes_ {PrecipTypes::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
    ChasersPanel*      chasersPanel_ {nullptr};
@@ -540,12 +543,23 @@ MainUi::MainUi(MainUiHost host) :
            &FreezingLevels::Changed,
            this,
            [this]() { Refresh(); });
+   connect(p->precipTypes_.get(),
+           &PrecipTypes::Changed,
+           this,
+           [this]() { Refresh(); });
+
+   if (p->precipTypes_->enabled())
+   {
+      // Once the panels have their products from last time
+      QTimer::singleShot(0, this, [this]() { p->SetPrecipTypes(true); });
+   }
 
    Refresh();
 }
 
 MainUi::~MainUi()
 {
+   p->precipTypes_->Shutdown();
    p->freezingLevels_->Shutdown();
    p->stormMotion_->Shutdown();
    p->reportManager_->Shutdown();
@@ -891,8 +905,21 @@ void MainUi::Impl::BuildToolBar()
          reportManager_->Refresh();
       },
       true);
-   AddToolNotBuilt(icon::kPrecipType, tr("Color by precipitation type (T)"),
-      tr("Different colors for rain, snow and ice."));
+
+   const QKeySequence precipKey = QKeySequence::fromString(
+      QString::fromStdString(
+         GrSettings::Instance().precip_types_key().GetStagedOrValue()));
+   QAction* precipAction = AddTool(
+      icon::kPrecipType,
+      precipKey.isEmpty() ? tr("Color by precipitation type") :
+                            tr("Color by precipitation type (%1)")
+                               .arg(precipKey.toString()),
+      tr("Blue for snow, pink for freezing rain and purple for sleet or a mix. "
+         "Rain keeps its colors. For BR, and only in the lower 48 states."),
+      [this](bool checked) { SetPrecipTypes(checked); },
+      true);
+   precipAction->setShortcut(precipKey);
+   precipAction->setChecked(precipTypes_->enabled());
 
    QAction* outlineAction = AddTool(
       icon::kOutline,
@@ -2190,6 +2217,37 @@ void MainUi::Impl::SelectProduct(const Product& product)
             panelLink_.SelectTilt(*map, *sharedTilt);
          }
          else if (elevation.has_value())
+         {
+            host_.selectElevation_(map, *elevation);
+         }
+      }
+   }
+
+   self_->Refresh();
+}
+
+void MainUi::Impl::SetPrecipTypes(bool enabled)
+{
+   precipTypes_->SetEnabled(enabled);
+
+   for (map::MapWidget* map : host_.maps_())
+   {
+      // Only the Level 2 reflectivity can have the colors
+      const Product* product = enabled ? GetActiveProduct(*map) : nullptr;
+      if (product == nullptr ||
+          product->level2_ != common::Level2Product::Reflectivity ||
+          map->GetRadarProductGroup() == common::RadarProductGroup::Level2)
+      {
+         continue;
+      }
+
+      const auto resolved = ResolveProduct(*map, *product);
+      if (resolved.has_value() &&
+          resolved->group_ == common::RadarProductGroup::Level2)
+      {
+         const std::optional<float> elevation = map->GetElevation();
+         host_.selectProduct_(map, resolved->group_, resolved->name_);
+         if (elevation.has_value())
          {
             host_.selectElevation_(map, *elevation);
          }

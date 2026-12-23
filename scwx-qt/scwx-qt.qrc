@@ -80,9 +80,12 @@
         <file>res/palettes/wct/KDP2.pal</file>
         <file>res/palettes/wct/OHP.pal</file>
         <file>res/palettes/wct/SRV.pal</file>
+        <file>res/palettes/fork/FreezingRain.pal</file>
         <file>res/palettes/fork/MEHS.pal</file>
+        <file>res/palettes/fork/Mix.pal</file>
         <file>res/palettes/fork/NROT.pal</file>
         <file>res/palettes/fork/POSH.pal</file>
+        <file>res/palettes/fork/Snow.pal</file>
         <file>res/palettes/fork/VILD.pal</file>
         <file>res/palettes/wct/STP.pal</file>
         <file>res/palettes/wct/SW.pal</file>
