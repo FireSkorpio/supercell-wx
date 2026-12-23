@@ -168,3 +168,48 @@ It offers every Local Storm Report as one list for any time, without a key, and
 upstream already uses the site for old warnings. The Weather Service's own site
 only has the text of each bulletin, and only recent ones. Live asks every 2
 minutes. Past events are loaded in 6 hour blocks.
+
+## VIL density, MEHS and POSH are worked out from Level 2
+
+`storm/hail.cpp` puts every tilt on a grid of 1 degree by 1 km and works up each
+column:
+
+- VIL: `3.44e-6 * Z^(4/7) * dh`, summed over the column (formula as in NWS Eastern
+  Region TA 2005-01). VIL density is that divided by the height of the 18.3 dBZ echo
+  top above the radar. 3.5 g/m3 is the usual mark for severe hail (Amburn and Wolf
+  1997).
+- MEHS and POSH: the radar's own Hail Detection Algorithm (Witt and others 1998,
+  and the WSR-88D algorithm description). It adds up the hail energy above the
+  freezing level, with full weight above -20 C. The radar does this per storm cell,
+  we do it per column.
+
+Choices, each checked against the radar's own products for KINX 2024-05-07 02:33Z
+and KTLX 2024-04-28 03:00Z:
+
+- The strongest gate of a cell counts for VIL. The average gave 27% too little.
+- No 56 dBZ limit. The first VIL product had one, but today's (DVL) does not act
+  like it. Over all columns ours is 1.01 times DVL, with a correlation of 0.95.
+- Hail uses the strongest average of 3 gates, so that one bad gate does not make
+  hail.
+- The threshold for POSH uses the freezing level above sea level. Each radar's NHI
+  table prints its own offset, which is -121 plus 57.5 times the height of the radar
+  (checked for KTLX and KINX), so this is what the radar does too.
+
+Against the radar's archived numbers per storm (average of 9 storms for KINX, 13 for
+KTLX):
+
+| | MEHS radar | MEHS ours | POSH radar | POSH ours |
+|---|---|---|---|---|
+| KINX | 0.83 in | 0.99 in | 34% | 39% |
+| KTLX | 0.65 in | 0.73 in | 24% | 23% |
+
+## Freezing levels come from the radar, or from balloons
+
+Live, the radar's NHI table has the heights it uses, so MEHS and POSH use the same.
+It is not archived. Past events use the three nearest balloon launches within 350
+miles, weighted by distance and by time between launches, from the Iowa
+Environmental Mesonet. It is free and needs no key, and the app already uses it for
+storm reports. If live heights are over 2 hours old, balloons are used too. On
+2026-12-23 the two agreed within about 0.9 thousand feet for six radars, except the
+freezing level at KICT, which was 1.3 lower from balloons. The same site has model
+soundings, but answered only for recent days, not for 2013 or 2024.

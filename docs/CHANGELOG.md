@@ -2,6 +2,33 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## VIL density, hail size and severe hail chance
+
+Added:
+
+- VILD (VIL density), MEHS (largest hail expected, in inches) and POSH (chance of
+  severe hail, in percent). They are worked out from all tilts of a scan, so they
+  have no tilt of their own. Each has its own color table in
+  `res/palettes/fork/`, which can be swapped like any other.
+- The heights where it is 0 and -20 C, which MEHS and POSH need. Live they come
+  from the radar itself, and for past events from the nearest weather balloons.
+  The INFO panel shows them as 0/-20C, in thousands of feet above sea level.
+- Environment Settings in the Algorithms menu works now. It shows where the
+  heights come from and lets you set them by hand. They show in blue then.
+
+Limits:
+
+- MEHS and POSH use the formulas that the radar uses for its own hail numbers,
+  but per spot on the map instead of per storm. On two past storm nights MEHS was
+  0.14 to 0.16 inches off on average and POSH 9 points. Single storms were off by
+  up to 0.9 inches.
+- VILD runs high in the strongest cores, because VIL there is up to 17% above the
+  radar's own. It shows 10.2 at most.
+- Storms very close to the radar are cut off at the top, because no tilt reaches
+  up there, and far ones are seen by only a few tilts.
+- Live, the picture is made of the newest sweep of each tilt, so parts of it can
+  be a few minutes older than others.
+
 ## Hail, rotation and TVS markers, and Weather Service storm reports
 
 Added:
