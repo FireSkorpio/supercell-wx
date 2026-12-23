@@ -10,6 +10,7 @@
 #include <scwx/qt/types/unit_types.hpp>
 #include <scwx/qt/util/geographic_lib.hpp>
 #include <scwx/spotter/spotter_tracker.hpp>
+#include <scwx/storm/live_table.hpp>
 #include <scwx/util/logger.hpp>
 #include <scwx/util/time.hpp>
 #include <scwx/wsr88d/rpg/graphic_product_message.hpp>
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <map>
 #include <sstream>
 
@@ -26,6 +28,7 @@
 #include <boost/uuid/random_generator.hpp>
 #include <fmt/format.h>
 #include <QFile>
+#include <QTimer>
 
 namespace scwx::qt::grui
 {
@@ -37,10 +40,15 @@ static const auto        logger_    = scwx::util::Logger::Create(logPrefix_);
 
 static const std::string kTracks_   = "NST";
 static const std::string kRotation_ = "NMD";
-static const std::string kHail_     = "NHI"; // Not kept for past events
 
-static const std::array<std::string, 3> kProducts_ {
-   kTracks_, kRotation_, kHail_};
+static const std::array<std::string, 2> kProducts_ {kTracks_, kRotation_};
+
+// Hail and tornado signatures are not in the archive the rest comes from
+static const std::array<storm::LiveTable, 2> kLiveTables_ {
+   storm::LiveTable::Hail, storm::LiveTable::TornadoSignature};
+static constexpr auto kLiveInterval_ = 60s;
+// Kept for loops
+static constexpr auto kLiveKept_ = 3h;
 
 // A scan takes up to ten minutes, and a storm changes a lot after that
 static constexpr auto kOldestScan_ = 20min;
@@ -81,10 +89,17 @@ public:
    void QueryAll();
    void Receive(const std::string& product, const Message& message);
    void Rebuild();
+   void RebuildCells();
+   void RebuildMarkers();
    void MatchSelection();
+
+   void DownloadLiveTables();
+   void ReceiveLiveTable(storm::LiveTable table, const Message& message);
 
    [[nodiscard]] std::optional<storm::TimePoint>
    GetScanTime(const Message& message) const;
+   /** The one for the time on screen, or null */
+   [[nodiscard]] Message GetLiveTable(storm::LiveTable table) const;
    [[nodiscard]] std::optional<storm::Motion>
    GetWarningMotion(const common::Coordinate& place) const;
 
@@ -104,7 +119,15 @@ public:
 
    std::function<std::vector<types::TextEventKey>()> warningKeys_ {};
 
+   QTimer            liveTimer_ {};
+   std::atomic<bool> running_ {true};
+   bool              polling_ {true};
+   int               liveDownloads_ {0};
+   std::map<storm::LiveTable, std::map<storm::TimePoint, Message>>
+      liveTables_ {}; // By scan
+
    bool windowOpen_ {false};
+   bool markersWanted_ {false};
    bool active_ {false};
    bool stopped_ {false};
 
@@ -114,6 +137,9 @@ public:
 
    std::vector<storm::StormCell>   cells_ {};
    std::optional<storm::TimePoint> scanTime_ {};
+   std::vector<storm::StormCell>        hailCells_ {};
+   std::vector<storm::Rotation>         rotations_ {};
+   std::vector<storm::TornadoSignature> signatures_ {};
    bool                            rotationKnown_ {false};
    bool                            hailKnown_ {false};
 
@@ -135,6 +161,11 @@ public:
 
 StormManager::StormManager() : p(std::make_unique<Impl>(this))
 {
+   p->liveTimer_.setInterval(kLiveInterval_);
+   connect(&p->liveTimer_,
+           &QTimer::timeout,
+           this,
+           [this]() { p->DownloadLiveTables(); });
    connect(p->timelineManager_.get(),
            &manager::TimelineManager::SelectedTimeUpdated,
            this,
@@ -153,6 +184,8 @@ StormManager::StormManager() : p(std::make_unique<Impl>(this))
            {
               if (p->active_)
               {
+                 // Storms get too old also when nothing new comes in
+                 p->Rebuild();
                  Q_EMIT Updated();
               }
            });
@@ -171,6 +204,7 @@ void StormManager::Shutdown()
    }
    p->Disconnect();
    p->stopped_ = true;
+   p->running_ = false;
    p->threadPool_.stop();
    p->threadPool_.join();
 }
@@ -195,9 +229,25 @@ bool StormManager::window_open() const
    return p->windowOpen_;
 }
 
+void StormManager::SetPolling(bool polling)
+{
+   p->polling_ = polling;
+   p->DownloadLiveTables();
+}
+
+void StormManager::RefreshMarkers()
+{
+   const auto& grSettings = GrSettings::Instance();
+   p->markersWanted_ = grSettings.markers_hail().GetStagedOrValue() ||
+                       grSettings.markers_rotation().GetStagedOrValue();
+   p->UpdateActive();
+   Q_EMIT Updated();
+}
+
 void StormManager::Impl::UpdateActive()
 {
-   const bool active = !stopped_ && (windowOpen_ || selected_.has_value());
+   const bool active =
+      !stopped_ && (windowOpen_ || markersWanted_ || selected_.has_value());
    if (active == active_)
    {
       return;
@@ -228,6 +278,7 @@ void StormManager::SetRadarSite(
    p->Disconnect();
    p->radarSite_ = radarSite;
    p->messages_.clear();
+   p->liveTables_.clear();
    p->Rebuild();
    if (p->active_)
    {
@@ -311,10 +362,81 @@ void StormManager::Impl::Connect()
    }
 
    QueryAll();
+   liveTimer_.start();
+   DownloadLiveTables();
+}
+
+void StormManager::Impl::DownloadLiveTables()
+{
+   if (products_ == nullptr || !polling_ || liveDownloads_ > 0)
+   {
+      return;
+   }
+
+   for (const storm::LiveTable table : kLiveTables_)
+   {
+      ++liveDownloads_;
+      boost::asio::post(
+         threadPool_,
+         [this, table, radarId = radarSite_->id()]()
+         {
+            const Message message =
+               storm::DownloadLiveTable(radarId, table, running_);
+            QMetaObject::invokeMethod(
+               self_,
+               [this, table, radarId, message]()
+               {
+                  --liveDownloads_;
+                  if (radarSite_ != nullptr && radarSite_->id() == radarId)
+                  {
+                     ReceiveLiveTable(table, message);
+                  }
+                  else if (liveDownloads_ == 0)
+                  {
+                     // The radar changed in the meantime
+                     DownloadLiveTables();
+                  }
+               },
+               Qt::QueuedConnection);
+         });
+   }
+}
+
+void StormManager::Impl::ReceiveLiveTable(storm::LiveTable table,
+                                          const Message&   message)
+{
+   const auto time   = GetScanTime(message);
+   auto&      tables = liveTables_[table];
+   if (!time.has_value() || !tables.emplace(*time, message).second)
+   {
+      return;
+   }
+   std::erase_if(tables,
+                 [](const auto& saved)
+                 {
+                    return saved.first <
+                           scwx::util::time::now() - kLiveKept_;
+                 });
+   Rebuild();
+   Q_EMIT self_->Updated();
+}
+
+StormManager::Impl::Message
+StormManager::Impl::GetLiveTable(storm::LiveTable table) const
+{
+   const auto tables = liveTables_.find(table);
+   if (tables == liveTables_.cend())
+   {
+      return nullptr;
+   }
+   // The newest scan that started before the time on screen
+   const auto it = tables->second.upper_bound(self_->GetTime());
+   return it != tables->second.cbegin() ? std::prev(it)->second : nullptr;
 }
 
 void StormManager::Impl::Disconnect()
 {
+   liveTimer_.stop();
    if (products_ == nullptr)
    {
       return;
@@ -426,7 +548,59 @@ void StormManager::Impl::Receive(const std::string& product,
    Q_EMIT self_->Updated();
 }
 
+void StormManager::Impl::RebuildMarkers()
+{
+   hailCells_.clear();
+   rotations_.clear();
+   signatures_.clear();
+   if (radarSite_ == nullptr)
+   {
+      return;
+   }
+
+   const common::Coordinate radar {radarSite_->latitude(),
+                                   radarSite_->longitude()};
+
+   // These do not wait for each other. One comes a little after the next, and
+   // markers would blink with every scan.
+   const auto getRecent = [&](const Message& newest)
+   {
+      const auto message =
+         std::dynamic_pointer_cast<wsr88d::rpg::GraphicProductMessage>(newest);
+      const auto time = GetScanTime(message);
+      return time.has_value() &&
+                   std::chrono::abs(self_->GetTime() - *time) <= kOldestScan_ ?
+                message :
+                nullptr;
+   };
+
+   if (const auto message = getRecent(messages_[kRotation_]); message != nullptr)
+   {
+      rotations_ = storm::GetRotations(*message, radar);
+   }
+   if (const auto message = getRecent(GetLiveTable(storm::LiveTable::TornadoSignature)); message != nullptr)
+   {
+      signatures_ = storm::GetTornadoSignatures(*message, radar);
+   }
+   if (const auto message = getRecent(GetLiveTable(storm::LiveTable::Hail));
+       message != nullptr && !cells_.empty())
+   {
+      hailCells_ = cells_;
+      for (storm::StormCell& cell : hailCells_)
+      {
+         cell.hail_.reset();
+      }
+      storm::AddHail(hailCells_, *message);
+   }
+}
+
 void StormManager::Impl::Rebuild()
+{
+   RebuildCells();
+   RebuildMarkers();
+}
+
+void StormManager::Impl::RebuildCells()
 {
    cells_.clear();
    scanTime_.reset();
@@ -448,23 +622,22 @@ void StormManager::Impl::Rebuild()
    scanTime_ = time;
    cells_    = storm::GetStormCells(*tracks, radar);
 
-   const auto getSameScan = [&](const std::string& product)
+   const auto getSameScan = [&](const Message& newest)
    {
       const auto message =
-         std::dynamic_pointer_cast<wsr88d::rpg::GraphicProductMessage>(
-            messages_[product]);
+         std::dynamic_pointer_cast<wsr88d::rpg::GraphicProductMessage>(newest);
       const auto productTime = GetScanTime(message);
       return productTime.has_value() &&
                    std::chrono::abs(*productTime - *time) <= kSameScan_ ?
                 message :
                 nullptr;
    };
-   if (const auto rotation = getSameScan(kRotation_); rotation != nullptr)
+   if (const auto rotation = getSameScan(messages_[kRotation_]); rotation != nullptr)
    {
       storm::AddRotation(cells_, *rotation, radar);
       rotationKnown_ = true;
    }
-   if (const auto hail = getSameScan(kHail_); hail != nullptr)
+   if (const auto hail = getSameScan(GetLiveTable(storm::LiveTable::Hail)); hail != nullptr)
    {
       storm::AddHail(cells_, *hail);
       hailKnown_ = true;
@@ -542,6 +715,76 @@ std::optional<storm::TimePoint> StormManager::scan_time() const
 bool StormManager::HasHail() const
 {
    return p->hailKnown_;
+}
+
+std::vector<storm::StormCell> StormManager::GetHailMarkers() const
+{
+   const auto& grSettings = GrSettings::Instance();
+   std::vector<storm::StormCell> cells {};
+   if (grSettings.markers_hail().GetStagedOrValue())
+   {
+      const double smallest =
+         static_cast<double>(
+            grSettings.markers_hail_hundredths().GetStagedOrValue()) /
+         100.0;
+      std::ranges::copy_if(p->hailCells_,
+                           std::back_inserter(cells),
+                           [&](const storm::StormCell& cell)
+                           {
+                              return cell.hail_.has_value() &&
+                                     !cell.hail_->lessThan_ &&
+                                     cell.hail_->inches_ >= smallest;
+                           });
+   }
+   return cells;
+}
+
+std::vector<storm::Rotation> StormManager::GetRotationMarkers() const
+{
+   const auto& grSettings = GrSettings::Instance();
+   std::vector<storm::Rotation> rotations {};
+   if (grSettings.markers_rotation().GetStagedOrValue())
+   {
+      const auto weakest =
+         grSettings.markers_rotation_rank().GetStagedOrValue();
+      std::ranges::copy_if(p->rotations_,
+                           std::back_inserter(rotations),
+                           [&](const storm::Rotation& rotation)
+                           { return !rotation.tvs_ && rotation.rank_ >= weakest; });
+   }
+   return rotations;
+}
+
+std::vector<storm::TornadoSignature> StormManager::GetTvsMarkers() const
+{
+   if (!GrSettings::Instance().markers_rotation().GetStagedOrValue())
+   {
+      return {};
+   }
+
+   // The list of signatures has more in it, but it is only sent live. For a past
+   // event, the list of rotation still says which ones had a signature.
+   static constexpr double kSameMiles_ = 4.0;
+
+   std::vector<storm::TornadoSignature> signatures = p->signatures_;
+   for (const storm::Rotation& rotation : p->rotations_)
+   {
+      if (rotation.tvs_ &&
+          std::ranges::none_of(
+             p->signatures_,
+             [&](const storm::TornadoSignature& signature)
+             {
+                return GetMiles(signature.position_, rotation.position_) <=
+                       kSameMiles_;
+             }))
+      {
+         signatures.push_back({.stormId_       = rotation.stormId_,
+                               .lowLevelKnots_ = 0,
+                               .position_      = rotation.position_,
+                               .time_          = rotation.time_});
+      }
+   }
+   return signatures;
 }
 
 void StormManager::SelectStorm(const std::string& id)

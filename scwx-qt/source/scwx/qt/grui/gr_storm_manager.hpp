@@ -74,6 +74,11 @@ public:
    void               SetWindowOpen(bool open);
    [[nodiscard]] bool window_open() const;
 
+   void SetPolling(bool polling);
+
+   /** Also downloaded for the markers, when the settings show any. */
+   void RefreshMarkers();
+
    /** Cheap when the site did not change. */
    void SetRadarSite(const std::shared_ptr<config::RadarSite>& radarSite);
    void SetWarningKeys(
@@ -86,6 +91,11 @@ public:
    [[nodiscard]] const std::vector<storm::StormCell>& cells() const;
    [[nodiscard]] std::optional<storm::TimePoint>      scan_time() const;
    [[nodiscard]] bool                                 HasHail() const;
+
+   /** What the settings want on the map. Hail is only sent live. */
+   [[nodiscard]] std::vector<storm::StormCell>        GetHailMarkers() const;
+   [[nodiscard]] std::vector<storm::Rotation>         GetRotationMarkers() const;
+   [[nodiscard]] std::vector<storm::TornadoSignature> GetTvsMarkers() const;
 
    void SelectStorm(const std::string& id);
    void ClearStorm();

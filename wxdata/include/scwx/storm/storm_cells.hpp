@@ -30,6 +30,19 @@ struct Rotation
    bool               tvs_ {false};  // Tornado vortex signature
    common::Coordinate position_ {};
    TimePoint          time_ {}; // When it was there, about
+   std::string        stormId_ {}; // The nearest storm
+};
+
+/** Tornado vortex signature, found by its own algorithm. */
+struct TornadoSignature
+{
+   std::string        stormId_ {}; // The nearest storm
+   bool               elevated_ {false}; // Does not reach the lowest tilt
+   int                averageKnots_ {};  // Difference from side to side
+   int                lowLevelKnots_ {};
+   int                maxKnots_ {};
+   common::Coordinate position_ {};
+   TimePoint          time_ {}; // When it was there, about
 };
 
 /** What the hail algorithm of the radar expects. */
@@ -58,6 +71,16 @@ struct StormCell
 std::vector<StormCell>
 GetStormCells(const wsr88d::rpg::StormTrackingInformationMessage& message,
               const common::Coordinate&                          radar);
+
+/** Every circulation in the NMD product, also far from a tracked storm. */
+std::vector<Rotation>
+GetRotations(const wsr88d::rpg::GraphicProductMessage& message,
+             const common::Coordinate&                 radar);
+
+/** From the NTV product. */
+std::vector<TornadoSignature>
+GetTornadoSignatures(const wsr88d::rpg::GraphicProductMessage& message,
+                     const common::Coordinate&                 radar);
 
 /** Adds rotation from the NMD product of the same scan. */
 void AddRotation(std::vector<StormCell>&                   cells,

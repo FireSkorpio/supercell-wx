@@ -148,3 +148,23 @@ Tuned on three past severe nights at 0.5 degrees. The Osage County tornado (KINX
 the storms. 99% of all bins stay under 0.7 in the first and last, and under 1.0
 for Moore. Ground clutter just beyond 10 km still reached 3.0 (KINX) and 5.4
 (KTLX), so a high number close to the radar needs a look at the other products.
+
+## Hail and TVS tables come straight from the Weather Service
+
+NHI (hail) and NTV (tornado signatures) are not in the AWS archive, not even for
+the current hour (checked 2026-12-22). The Weather Service web server
+(`tgftp.nws.noaa.gov`) has the newest one of each radar. `storm/live_table.cpp`
+gets those two small files once a minute while something shows them, and keeps 3
+hours for loops. The upstream reader for that server was not used, because it
+first lists about 90 folders.
+
+NTV finds signatures that the rotation list (NMD) does not flag. On the evening of
+2026-12-22 KPOE had one in NTV and none in NMD. So markers use NTV, plus any that only
+NMD has.
+
+## Storm reports come from the Iowa Environmental Mesonet
+
+It offers every Local Storm Report as one list for any time, without a key, and
+upstream already uses the site for old warnings. The Weather Service's own site
+only has the text of each bulletin, and only recent ones. Live asks every 2
+minutes. Past events are loaded in 6 hour blocks.

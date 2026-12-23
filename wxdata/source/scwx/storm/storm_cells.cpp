@@ -145,9 +145,9 @@ static TimePoint GetRotationTime(const wsr88d::rpg::GraphicProductMessage& messa
                      (end - start) * kPartOfScan_);
 }
 
-void AddRotation(std::vector<StormCell>&                   cells,
-                 const wsr88d::rpg::GraphicProductMessage& message,
-                 const common::Coordinate&                 radar)
+std::vector<Rotation>
+GetRotations(const wsr88d::rpg::GraphicProductMessage& message,
+             const common::Coordinate&                 radar)
 {
    // CIRC  AZRAN   SR STM |-LOW LEVEL-|  |--DEPTH--|  |-MAX RV-| TVS
    //  ID   deg/nm     ID  RV   DV  BASE  kft STMREL%  kft    kts
@@ -156,10 +156,8 @@ void AddRotation(std::vector<StormCell>&                   cells,
       R"(^\s*\d+\s+(\d+)/\s*(\d+)\s+(\d+)([A-Z]?)\s+([A-Z]\d)\s+(\d+)\s+\d+)"
       R"(\s+[<>]?\s*\d+\s+[<>]?\s*\d+\s+\d+\s+[<>]?\s*\d+\s+(\d+)\s+([YN])\b.*)"};
 
-   // The radar names the nearest storm, however far that is
-   static constexpr double kFarthestMiles_ = 12.0;
-
-   const TimePoint time = GetRotationTime(message);
+   std::vector<Rotation> rotations {};
+   const TimePoint       time = GetRotationTime(message);
 
    ForEachTableLine(
       message,
@@ -171,13 +169,8 @@ void AddRotation(std::vector<StormCell>&                   cells,
             return;
          }
 
-         StormCell* cell = Find(cells, match[5]);
-         if (cell == nullptr)
-         {
-            return;
-         }
-
          Rotation rotation {};
+         rotation.stormId_       = match[5];
          rotation.rank_          = std::stoi(match[3]);
          rotation.rankText_      = match[3].str() + match[4].str();
          rotation.lowLevelKnots_ = std::stoi(match[6]);
@@ -188,25 +181,78 @@ void AddRotation(std::vector<StormCell>&                   cells,
             radar,
             std::stod(match[1]),
             std::stod(match[2]) * kMilesPerNauticalMile_);
-
-         if (spotter::GetDistanceMiles(cell->position_.latitude_,
-                                       cell->position_.longitude_,
-                                       rotation.position_.latitude_,
-                                       rotation.position_.longitude_) >
-             kFarthestMiles_)
-         {
-            return;
-         }
-
-         const auto strength = [](const Rotation& r)
-         { return std::make_tuple(r.tvs_, r.rank_, r.lowLevelKnots_); };
-
-         if (!cell->rotation_.has_value() ||
-             strength(rotation) > strength(*cell->rotation_))
-         {
-            cell->rotation_ = std::move(rotation);
-         }
+         rotations.push_back(std::move(rotation));
       });
+
+   return rotations;
+}
+
+std::vector<TornadoSignature>
+GetTornadoSignatures(const wsr88d::rpg::GraphicProductMessage& message,
+                     const common::Coordinate&                 radar)
+{
+   // Feat  Storm   AZ/RAN  AVGDV  LLDV  MXDV/Hgt   Depth    Base/Top
+   // Type    ID   (deg,nm)  (kt)  (kt)  (kt,kft)   (kft)     (kft)
+   //  TVS    M9    76/ 40    38    40    78/ 9.1   >16.8  < 3.0/ 19.8
+   static const std::regex kLine_ {
+      R"(^\s*(E?TVS)\s+(\S+)\s+(\d+)/\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/.*)"};
+
+   std::vector<TornadoSignature> signatures {};
+   const TimePoint               time = GetRotationTime(message);
+
+   ForEachTableLine(message,
+                    [&](const std::string& line)
+                    {
+                       std::smatch match;
+                       if (!std::regex_match(line, match, kLine_))
+                       {
+                          return;
+                       }
+                       signatures.push_back(
+                          {.stormId_       = match[2],
+                           .elevated_      = match[1] == "ETVS",
+                           .averageKnots_  = std::stoi(match[5]),
+                           .lowLevelKnots_ = std::stoi(match[6]),
+                           .maxKnots_      = std::stoi(match[7]),
+                           .position_      = MoveAlong(
+                              radar,
+                              std::stod(match[3]),
+                              std::stod(match[4]) * kMilesPerNauticalMile_),
+                           .time_ = time});
+                    });
+
+   return signatures;
+}
+
+void AddRotation(std::vector<StormCell>&                   cells,
+                 const wsr88d::rpg::GraphicProductMessage& message,
+                 const common::Coordinate&                 radar)
+{
+   // The radar names the nearest storm, however far that is
+   static constexpr double kFarthestMiles_ = 12.0;
+
+   for (Rotation& rotation : GetRotations(message, radar))
+   {
+      StormCell* cell = Find(cells, rotation.stormId_);
+      if (cell == nullptr ||
+          spotter::GetDistanceMiles(cell->position_.latitude_,
+                                    cell->position_.longitude_,
+                                    rotation.position_.latitude_,
+                                    rotation.position_.longitude_) >
+             kFarthestMiles_)
+      {
+         continue;
+      }
+
+      const auto strength = [](const Rotation& r)
+      { return std::make_tuple(r.tvs_, r.rank_, r.lowLevelKnots_); };
+
+      if (!cell->rotation_.has_value() ||
+          strength(rotation) > strength(*cell->rotation_))
+      {
+         cell->rotation_ = std::move(rotation);
+      }
+   }
 }
 
 void AddHail(std::vector<StormCell>&                   cells,

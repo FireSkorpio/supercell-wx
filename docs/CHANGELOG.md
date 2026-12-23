@@ -2,6 +2,35 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Hail, rotation and TVS markers, and Weather Service storm reports
+
+Added:
+
+- Hail markers: green triangles with the size the radar expects, from 1 inch by
+  default.
+- Rotation and TVS markers: yellow circles for rotation, from strength 5 by
+  default, and red triangles for tornado vortex signatures, which always show.
+- Local Storm Reports of the Weather Service, as round markers with the same
+  letters as the square Spotter Network ones. Live, and for past events at the
+  time things happened. They stay for 2 hours by default. Snow, rain and other
+  reports are off by default.
+- Each has details on hover and is on by default. The buttons are in the toolbar;
+  sizes, strengths and times are in the Algorithms and Chasers menus. The storm
+  reports button turns both kinds of report on or off.
+
+Fixed:
+
+- Hail in the Intercept window and the storm update never came in, because the
+  archive that the app reads does not have it, also not live.
+
+Limits:
+
+- Hail markers are live only. For past events, a TVS shows if the radar's
+  rotation list had one, without its speeds.
+- Markers come from the radar of the active panel and show on every panel.
+- Live reports can come in long after the fact, so a new one can appear with an
+  old time.
+
 ## Normalized rotation (NROT)
 
 Added:

@@ -123,8 +123,18 @@ The first two have no Qt in them and are tested in `test/source/scwx/spotter/`.
    one. It holds the selected storm, finds it again after a radar change, and collects its warnings.
 4. `grui/gr_storm_layer.cpp` draws it and `grui/gr_intercept_panel.cpp` is the window.
 
-Products are only downloaded while the window is open or a storm is selected. The first two have no Qt in them
-and are tested in `test/source/scwx/storm/`.
+5. `wxdata/.../storm/live_table.cpp` gets hail (NHI) and tornado signatures (NTV) from the Weather Service.
+   The archive does not have them.
+
+The layer also draws the hail, rotation and TVS markers. Products are only downloaded while the markers are on,
+the window is open or a storm is selected. The first two have no Qt in them and are tested in `test/source/scwx/storm/`.
+
+## Storm reports of the Weather Service
+
+1. `wxdata/.../storm/storm_reports.cpp` downloads and reads Local Storm Reports from the Iowa Environmental
+   Mesonet. Tested in `test/source/scwx/storm/`.
+2. `grui/gr_report_manager.cpp` keeps them for the live time or a past one, and `grui/gr_report_layer.cpp`
+   draws them. Reports from Spotter Network are drawn with the chasers.
 
 ## Velocity and storm motion
 
