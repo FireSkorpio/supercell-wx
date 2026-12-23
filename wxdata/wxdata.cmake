@@ -113,7 +113,10 @@ set(HDR_SPOTTER include/scwx/spotter/spotter_network_provider.hpp
 set(SRC_SPOTTER source/scwx/spotter/spotter_network_provider.cpp
                 source/scwx/spotter/spotter_tracker.cpp
                 source/scwx/spotter/spotter_types.cpp)
-set(HDR_STORM include/scwx/storm/live_table.hpp
+set(HDR_STORM include/scwx/storm/column_scan.hpp
+              include/scwx/storm/freezing_level.hpp
+              include/scwx/storm/hail.hpp
+              include/scwx/storm/live_table.hpp
               include/scwx/storm/storm_cells.hpp
               include/scwx/storm/storm_math.hpp
               include/scwx/storm/storm_reports.hpp
@@ -122,7 +125,10 @@ set(HDR_STORM include/scwx/storm/live_table.hpp
               include/scwx/storm/velocity_scan.hpp
               include/scwx/storm/storm_update.hpp
               include/scwx/storm/town_list.hpp)
-set(SRC_STORM source/scwx/storm/live_table.cpp
+set(SRC_STORM source/scwx/storm/column_scan.cpp
+              source/scwx/storm/freezing_level.cpp
+              source/scwx/storm/hail.cpp
+              source/scwx/storm/live_table.cpp
               source/scwx/storm/storm_cells.cpp
               source/scwx/storm/storm_math.cpp
               source/scwx/storm/storm_reports.cpp
