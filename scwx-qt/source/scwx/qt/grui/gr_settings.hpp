@@ -135,6 +135,10 @@ public:
    [[nodiscard]] settings::SettingsVariable<std::string>&
    precip_snow_colors() const;
 
+   // Files of custom products, in the order of their slots, with a / between them
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   custom_products() const;
+
    bool Shutdown();
 
    static GrSettings& Instance();

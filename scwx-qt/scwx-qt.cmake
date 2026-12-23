@@ -129,6 +129,7 @@ set(HDR_GR source/scwx/qt/grui/gr_chaser_layer.hpp
            source/scwx/qt/grui/gr_settings.hpp
            source/scwx/qt/grui/gr_report_layer.hpp
            source/scwx/qt/grui/gr_report_manager.hpp
+           source/scwx/qt/grui/gr_custom_products.hpp
            source/scwx/qt/grui/gr_distance_layer.hpp
            source/scwx/qt/grui/gr_distance_tool.hpp
            source/scwx/qt/grui/gr_precip_types.hpp
@@ -151,6 +152,7 @@ set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
            source/scwx/qt/grui/gr_settings.cpp
            source/scwx/qt/grui/gr_report_layer.cpp
            source/scwx/qt/grui/gr_report_manager.cpp
+           source/scwx/qt/grui/gr_custom_products.cpp
            source/scwx/qt/grui/gr_distance_layer.cpp
            source/scwx/qt/grui/gr_distance_tool.cpp
            source/scwx/qt/grui/gr_precip_types.cpp
@@ -769,11 +771,17 @@ qt_add_resources(scwx-qt "generated"
                  BASE    ${scwx-qt_BINARY_DIR}
                  FILES   ${COUNTIES_SQLITE_DB})
 
-# FORK: towns for the storm update text
+# FORK: towns for the storm update text, and custom products to start with
 qt_add_resources(scwx-qt "fork"
                  PREFIX  "/"
                  BASE    ${scwx-qt_SOURCE_DIR}
-                 FILES   ${scwx-qt_SOURCE_DIR}/res/fork/towns.csv)
+                 FILES   ${scwx-qt_SOURCE_DIR}/res/fork/towns.csv
+                         ${scwx-qt_SOURCE_DIR}/res/fork/custom-products/CR.rsl.txt
+                         ${scwx-qt_SOURCE_DIR}/res/fork/custom-products/H50.rsl.txt
+                         ${scwx-qt_SOURCE_DIR}/res/fork/custom-products/KDPC.rsl.txt
+                         ${scwx-qt_SOURCE_DIR}/res/fork/custom-products/ROT.rsl.txt
+                         ${scwx-qt_SOURCE_DIR}/res/fork/custom-products/VII.rsl.txt
+                         ${scwx-qt_SOURCE_DIR}/res/fork/custom-products/ZDRC.rsl.txt)
 
 qt_add_translations(scwx-qt
                     SOURCE_TARGETS scwx-qt

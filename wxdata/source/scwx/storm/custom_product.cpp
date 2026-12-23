@@ -206,7 +206,7 @@ static const std::vector<CustomCategory>& GetCategories()
       {"SW", 0.0f, 0.0f, 31.0f, "m/s"},
       {"ZDR", 0.0f, -8.0f, 20.0f, "dB"},
       {"CC", 0.0f, 0.0f, 1.05f, ""},
-      {"KDP", 0.0f, -4.0f, 20.0f, "\302\260/km"},
+      {"KDP", 0.0f, -2.0f, 10.0f, "\302\260/km"},
       {"ET", 0.0f, 0.0f, 23.0f, "km"},
       {"VIL", 0.0f, 0.0f, 100.0f, "kg/m\302\262"},
       {"VILD", 0.0f, 0.0f, 8.0f, "g/m\302\263"},

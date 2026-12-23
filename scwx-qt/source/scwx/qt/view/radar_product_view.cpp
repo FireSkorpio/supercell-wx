@@ -87,6 +87,11 @@ RadarProductView::color_table_legend() const // FORK
    return color_table_lut();
 }
 
+std::string RadarProductView::GetRadarProductLabel() const // FORK
+{
+   return GetRadarProductName();
+}
+
 std::string
 RadarProductView::GetLevelNote(std::uint16_t /* level */) const // FORK
 {

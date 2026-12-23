@@ -2,6 +2,7 @@
 #include <scwx/qt/config/radar_site.hpp>
 #include <scwx/qt/grui/gr_chaser_manager.hpp>
 #include <scwx/qt/grui/gr_chasers_panel.hpp>
+#include <scwx/qt/grui/gr_custom_products.hpp>
 #include <scwx/qt/grui/gr_intercept_panel.hpp>
 #include <scwx/qt/grui/gr_panel_link.hpp>
 #include <scwx/qt/grui/gr_product_panel.hpp>
@@ -44,6 +45,7 @@
 #include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -252,6 +254,8 @@ public:
    void BuildViewMenu(QMenu* menu);
    void BuildSiteMenu(QMenu* menu);
    void BuildDerivedMenu(QMenu* menu);
+   void BuildCustomProductsMenu(QMenu* menu);
+   void OpenCustomProductsFolder();
    void BuildAlgorithmsMenu(QMenu* menu);
    void BuildGisMenu(QMenu* menu);
    void BuildPanelsMenu(QMenu* menu);
@@ -271,6 +275,7 @@ public:
    void ResetZoom();
    void SaveAsPanelDefault();
    void SelectProduct(const Product& product);
+   void SelectCustomProduct(common::Level2Product product);
    void SetPrecipTypes(bool enabled);
    void SelectTilt(const Tilt& tilt);
    void SetMetricUnits(bool metric);
@@ -396,6 +401,7 @@ public:
    std::shared_ptr<ReportManager> reportManager_ {ReportManager::Instance()};
    std::shared_ptr<DistanceTool>  distanceTool_ {DistanceTool::Instance()};
    std::shared_ptr<PrecipTypes>   precipTypes_ {PrecipTypes::Instance()};
+   std::shared_ptr<CustomProducts> customProducts_ {CustomProducts::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
    ChasersPanel*      chasersPanel_ {nullptr};
@@ -543,6 +549,10 @@ MainUi::MainUi(MainUiHost host) :
            &FreezingLevels::Changed,
            this,
            [this]() { Refresh(); });
+   connect(p->customProducts_.get(),
+           &CustomProducts::Changed,
+           this,
+           [this]() { Refresh(); });
    connect(p->precipTypes_.get(),
            &PrecipTypes::Changed,
            this,
@@ -598,6 +608,8 @@ void MainUi::Impl::BuildPanels()
    window->addDockWidget(Qt::RightDockWidgetArea, productPanel_);
    productPanel_->SetProductHandler([this](const Product& product)
                                     { SelectProduct(product); });
+   productPanel_->SetCustomProductHandler(
+      [this](common::Level2Product product) { SelectCustomProduct(product); });
    productPanel_->SetTiltHandler([this](const Tilt& tilt)
                                  { SelectTilt(tilt); });
 
@@ -1518,9 +1530,76 @@ void MainUi::Impl::BuildDerivedMenu(QMenu* menu)
    }
 
    menu->addSeparator();
+   BuildCustomProductsMenu(MakeMenu(menu, tr("&Custom Products")));
    AddLevel3Products(
       MakeMenu(menu, tr("Rainfall")),
       common::Level3ProductCategory::PrecipitationAccumulation);
+}
+
+void MainUi::Impl::BuildCustomProductsMenu(QMenu* menu)
+{
+   map::MapWidget* map     = host_.activeMap_();
+   const auto      entries = customProducts_->GetAll();
+
+   for (const CustomProducts::Entry& entry : entries)
+   {
+      const QString file = QString::fromStdString(entry.file_);
+      if (entry.product_ == nullptr)
+      {
+         QAction* action = menu->addAction(tr("%1 (has an error)").arg(file));
+         action->setEnabled(false);
+         action->setToolTip(QString::fromStdString(entry.error_));
+         continue;
+      }
+
+      const auto product = entry.slot_.has_value() ?
+                              common::GetCustomProduct(*entry.slot_) :
+                              common::Level2Product::Unknown;
+      QAction*   action  = AddToggle(
+         menu,
+         QStringLiteral("%1 (%2)").arg(
+            QString::fromStdString(entry.product_->name()), file),
+         [this, product](bool) { SelectCustomProduct(product); });
+      action->setChecked(map != nullptr &&
+                         map->GetRadarProductGroup() ==
+                            common::RadarProductGroup::Level2 &&
+                         common::GetLevel2Product(map->GetRadarProductName()) ==
+                            product);
+      if (!entry.slot_.has_value())
+      {
+         action->setEnabled(false);
+         action->setToolTip(
+            tr("Up to %1 custom products work at once. Move others out of the "
+               "folder.")
+               .arg(common::kCustomSlots_));
+      }
+      else if (!CanShowCustomProducts(map))
+      {
+         action->setEnabled(false);
+         action->setToolTip(tr("This radar has no Level 2 data"));
+      }
+   }
+   if (entries.empty())
+   {
+      menu->addAction(tr("The folder is empty"))->setEnabled(false);
+   }
+
+   menu->addSeparator();
+   Add(menu, tr("&Open Folder"), [this]() { OpenCustomProductsFolder(); })
+      ->setToolTip(tr("Put .rsl.txt files made for GR2Analyst here, or write "
+                      "your own. They show up as soon as they are saved."));
+}
+
+void MainUi::Impl::OpenCustomProductsFolder()
+{
+   const QString folder = CustomProducts::GetFolder();
+   if (!QDesktopServices::openUrl(QUrl::fromLocalFile(folder)))
+   {
+      QMessageBox::information(
+         host_.window_,
+         tr("Custom Products"),
+         tr("The folder could not be opened here. It is:\n%1").arg(folder));
+   }
 }
 
 void MainUi::Impl::BuildAlgorithmsMenu(QMenu* menu)
@@ -2223,6 +2302,17 @@ void MainUi::Impl::SelectProduct(const Product& product)
       }
    }
 
+   self_->Refresh();
+}
+
+void MainUi::Impl::SelectCustomProduct(common::Level2Product product)
+{
+   if (map::MapWidget* map = host_.activeMap_(); CanShowCustomProducts(map))
+   {
+      host_.selectProduct_(map,
+                           common::RadarProductGroup::Level2,
+                           common::GetLevel2Name(product));
+   }
    self_->Refresh();
 }
 

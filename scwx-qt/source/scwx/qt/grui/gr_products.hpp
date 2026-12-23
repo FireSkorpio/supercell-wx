@@ -65,6 +65,9 @@ std::vector<std::string> MergeLevel3Tilts(
    common::Level3ProductCategory                                    category,
    const std::unordered_map<std::string, std::vector<std::string>>& available);
 
+/** Whether the radar of a map has the data for custom products. */
+bool CanShowCustomProducts(const map::MapWidget* map);
+
 /** The tilts available for the product shown by a map. */
 std::vector<Tilt> GetTilts(map::MapWidget& map);
 

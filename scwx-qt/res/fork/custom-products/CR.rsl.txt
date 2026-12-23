@@ -1,0 +1,12 @@
+// Composite Reflectivity: the strongest echo anywhere above each place
+
+Product
+{
+   Name     = "CR"
+   Category = "BR"        // Same colors and units as base reflectivity
+}
+
+Program
+{
+   return MaxBRaboveHGT( 0 );
+}

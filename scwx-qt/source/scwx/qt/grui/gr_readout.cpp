@@ -123,12 +123,12 @@ Readout GetReadout(const map::MapWidget&     map,
             types::GetDistanceUnitsAbbreviation(distanceUnits)))
          .trimmed();
 
-   const auto view = map.radar_product_view();
-
-   if (view == nullptr)
+   if (!HasSweep(map))
    {
       return readout;
    }
+
+   const auto view = map.radar_product_view();
 
    const std::optional<float> elevation = view->elevation();
    if (elevation.has_value())
@@ -202,14 +202,22 @@ static std::vector<bool> FindLevels(const void* data, std::size_t size)
    return levels;
 }
 
-std::pair<QString, QString> GetSweepRange(const map::MapWidget& map)
+bool HasSweep(const map::MapWidget& map)
 {
    const auto view = map.radar_product_view();
+   return view != nullptr &&
+          view->load_status() !=
+             types::RadarProductLoadStatus::ProductNotAvailable;
+}
 
-   if (view == nullptr)
+std::pair<QString, QString> GetSweepRange(const map::MapWidget& map)
+{
+   if (!HasSweep(map))
    {
       return {};
    }
+
+   const auto view = map.radar_product_view();
 
    std::vector<bool> levels {};
 
@@ -271,7 +279,7 @@ std::chrono::system_clock::time_point GetSweepTime(const map::MapWidget& map)
    static constexpr std::chrono::system_clock::time_point kNone_ {};
 
    if (const auto view = map.radar_product_view();
-       view != nullptr && view->sweep_time() != kNone_)
+       HasSweep(map) && view->sweep_time() != kNone_)
    {
       return view->sweep_time();
    }

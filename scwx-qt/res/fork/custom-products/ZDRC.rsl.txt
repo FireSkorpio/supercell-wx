@@ -1,0 +1,52 @@
+// ZDR column: how far ZDR of 1 dB or more reaches above the freezing level, in
+// thousands of feet. Raindrops lifted there show where the updraft is.
+
+Product
+{
+   Name            = "ZDRC"
+   min_br_required = 25
+
+   Category
+   {
+      Missing = 0
+      Minimum = 0
+      Maximum = 20
+      Units   = "kft"
+
+      ColorTable
+      {
+         Color[20] = rgb( 255, 255, 255 )
+         Color[12] = rgb( 200,  90, 255 )
+         Color[ 8] = rgb( 255,   0,   0 )
+         Color[ 6] = rgb( 255, 150,   0 )
+         Color[ 4] = rgb( 240, 230,   0 )
+         Color[ 2] = rgb(   0, 190,  90 )
+         Color[ 0] = rgb(   0, 110, 200 )
+      }
+   }
+}
+
+Program
+{
+   float top;
+
+   if ( constants.range_km > 150 )
+   {
+      return constants.ND;        // The beam is too wide out there
+   }
+
+   enumerate levels from constants.hgt_0c
+   {
+      if ( ZDRfromHGT( level.height ) < 1 || BRfromHGT( level.height ) < 25 )
+      {
+         break;                   // Only counts without a gap
+      }
+      top = level.height - constants.hgt_0c;
+   }
+
+   if ( top < 300 )
+   {
+      return constants.ND;
+   }
+   return top * 0.0032808;        // Meters to thousands of feet
+}

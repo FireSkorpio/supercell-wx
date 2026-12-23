@@ -1,0 +1,39 @@
+// Height of the 50 dBZ core above the freezing level, in thousands of feet.
+// The higher it reaches into the cold, the more likely hail is.
+
+Product
+{
+   Name            = "H50"
+   min_br_required = 49
+
+   Category
+   {
+      Missing = 0
+      Minimum = 0
+      Maximum = 40
+      Units   = "kft"
+
+      ColorTable
+      {
+         Color[40] = rgb( 255, 255, 255 )
+         Color[30] = rgb( 200,  90, 255 )
+         Color[20] = rgb( 255,   0,   0 )
+         Color[15] = rgb( 255, 150,   0 )
+         Color[10] = rgb( 240, 230,   0 )
+         Color[ 5] = rgb(   0, 190,  90 )
+         Color[ 0] = rgb(   0, 110, 200 )
+      }
+   }
+}
+
+Program
+{
+   float above;
+   above = HGTfromBR( 50 ) - constants.hgt_0c;
+
+   if ( above <= 0 )
+   {
+      return constants.ND;
+   }
+   return above * 0.0032808;      // Meters to thousands of feet
+}

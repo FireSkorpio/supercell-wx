@@ -1,0 +1,30 @@
+// KDP column: the strongest KDP from the freezing level to 10,000 feet above it.
+// Water carried up there means a strong updraft, and often heavy rain soon.
+
+Product
+{
+   Name            = "KDPC"
+   Category        = "KDP"
+   min_br_required = 35
+}
+
+Program
+{
+   float strongest;
+
+   if ( constants.range_km > 150 )
+   {
+      return constants.ND;        // The beam is too wide out there
+   }
+
+   enumerate levels from constants.hgt_0c to constants.hgt_0c + 3048
+   {
+      strongest = max( strongest, KDPfromHGT( level.height ) );
+   }
+
+   if ( strongest < 0.5 )
+   {
+      return constants.ND;
+   }
+   return strongest;
+}

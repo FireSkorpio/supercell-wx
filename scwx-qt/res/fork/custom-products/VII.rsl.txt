@@ -1,0 +1,48 @@
+// Vertically Integrated Ice: how much ice a storm holds between -10 and -40 C,
+// in kilograms per square meter. Goes up before lightning gets frequent.
+//
+// Carey and Rutledge 2000: 917 kg/m3 for ice and 4 million particles per m3 and m
+
+Product
+{
+   Name            = "VII"
+   min_br_required = 18
+
+   Category
+   {
+      Missing = 0
+      Minimum = 0
+      Maximum = 30
+      Units   = "kg/m2"
+
+      ColorTable
+      {
+         Color[30] = rgb( 255, 255, 255 )
+         Color[20] = rgb( 200,  90, 255 )
+         Color[10] = rgb( 255,   0,   0 )
+         Color[ 5] = rgb( 255, 150,   0 )
+         Color[ 3] = rgb( 240, 230,   0 )
+         Color[ 1] = rgb(   0, 190,  90 )
+         Color[0.3] = rgb(  0, 110, 200 )
+         Color[ 0] = rgb(  60,  60,  90, 0 )
+      }
+   }
+}
+
+Program
+{
+   float ice;
+
+   enumerate levels from HGTfromTEMP( -10 ) to HGTfromTEMP( -40 )
+   {
+      float z;                    // Reflectivity, mm6/m3
+      z = pow( 10, BRfromHGT( level.height ) / 10 );
+      ice += 6.07e-6 * pow( z, 4 / 7 ) * level.depth;
+   }
+
+   if ( ice < 0.1 )
+   {
+      return constants.ND;
+   }
+   return ice;
+}

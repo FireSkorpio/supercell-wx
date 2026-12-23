@@ -152,6 +152,12 @@ std::optional<ProductSelection> ResolveProduct(map::MapWidget& map,
    return std::nullopt;
 }
 
+bool CanShowCustomProducts(const map::MapWidget* map)
+{
+   const auto radarSite = map != nullptr ? map->GetRadarSite() : nullptr;
+   return radarSite != nullptr && radarSite->type() != types::RadarType::TDWR;
+}
+
 std::vector<std::string> MergeLevel3Tilts(
    common::Level3ProductCategory                                    category,
    const std::unordered_map<std::string, std::vector<std::string>>& available)
