@@ -1,9 +1,12 @@
 #pragma once
 
 #include <scwx/qt/grui/gr_products.hpp>
+#include <scwx/qt/grui/gr_storm_motion.hpp>
 
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,10 +35,13 @@ public:
    void UpdateReadout(const Readout& readout);
 
 private:
+   void UpdateStormMotion(const std::optional<StormMotion::Current>& motion);
    void UpdateTilts(const std::vector<Tilt>& tilts);
 
    std::function<void(const Product&)> productHandler_ {};
    std::function<void(const Tilt&)>    tiltHandler_ {};
+
+   std::shared_ptr<StormMotion> stormMotion_ {StormMotion::Instance()};
 
    std::map<std::string, QLabel*>      values_ {};
    std::map<std::string, QPushButton*> productButtons_ {};

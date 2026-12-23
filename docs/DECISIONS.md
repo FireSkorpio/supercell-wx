@@ -108,3 +108,21 @@ Link panels passes a change on at the moment it is made. Comparing the panels al
 the time would not work, because a panel may be on the closest tilt it has, and
 clicking such a panel would then move all the others. The angle of a Level 3 tilt
 comes from its name, checked against current files from several radars.
+
+## SRV is made from Level 2, with the radar's own storm motion
+
+Radars stopped sending Level 3 SRV above the lowest tilt in 2023, so SRV is worked
+out from Level 2 velocity. The automatic storm motion is the one the radar used
+for its own lowest tilt SRV (halfwords 51 and 52 of its product description
+block). Our SRV of the lowest tilt matched the radar's in 94.5% (KINX) and 96.8%
+(KTLX) of the bins, which also checked the sign.
+
+## Velocity is dealiased by regions
+
+The sweep is split into regions of similar velocity, which are joined one by one,
+the longest shared border first, each moved by whole wraps. It takes about 40 ms
+for a sweep. Corrected values do not fit in 8 bits, so the view gets a copy of
+the sweep with 16-bit velocity (half a meter per second, offset 512). The same
+copy is given to every panel that asks for the same sweep, motion and setting,
+which also tells a panel when there is nothing new to draw. The color bar shows
+the same range as before.

@@ -81,6 +81,12 @@ RadarProductView::color_table_lut() const
    return kDefaultColorTable_;
 }
 
+std::vector<boost::gil::rgba8_pixel_t>
+RadarProductView::color_table_legend() const // FORK
+{
+   return color_table_lut();
+}
+
 std::uint16_t RadarProductView::color_table_min() const
 {
    return kDefaultColorTableMin_;

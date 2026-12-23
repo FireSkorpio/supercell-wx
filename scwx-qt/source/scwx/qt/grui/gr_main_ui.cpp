@@ -9,6 +9,7 @@
 #include <scwx/qt/grui/gr_readout.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/grui/gr_storm_manager.hpp>
+#include <scwx/qt/grui/gr_storm_motion.hpp>
 #include <scwx/qt/grui/gr_theme.hpp>
 #include <scwx/qt/grui/gr_warnings_window.hpp>
 #include <scwx/qt/main/theme.hpp>
@@ -49,6 +50,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QRadioButton>
 #include <QSizeGrip>
 #include <QSortFilterProxyModel>
 #include <QSpinBox>
@@ -255,6 +257,7 @@ public:
 
    void ApplyPanelPreset(const PanelPreset& preset);
    void EditThreshold();
+   void EditStormMotion();
    void FollowChaser();
    void ResetZoom();
    void SaveAsPanelDefault();
@@ -378,6 +381,7 @@ public:
 
    std::shared_ptr<ChaserManager> chaserManager_ {ChaserManager::Instance()};
    std::shared_ptr<StormManager>  stormManager_ {StormManager::Instance()};
+   std::shared_ptr<StormMotion>   stormMotion_ {StormMotion::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
    ChasersPanel*      chasersPanel_ {nullptr};
@@ -391,6 +395,7 @@ public:
    QAction* refreshAction_ {nullptr};
    QAction* playAction_ {nullptr};
    QAction* smoothingAction_ {nullptr};
+   QAction* dealiasAction_ {nullptr};
    QAction* linkPanelsAction_ {nullptr};
    QAction* smoothingMenuAction_ {nullptr};
    QAction* showRadarAction_ {nullptr};
@@ -512,11 +517,17 @@ MainUi::MainUi(MainUiHost host) :
            [this]() { Refresh(); });
    p->chaserManager_->Start();
 
+   connect(p->stormMotion_.get(),
+           &StormMotion::Changed,
+           this,
+           [this]() { Refresh(); });
+
    Refresh();
 }
 
 MainUi::~MainUi()
 {
+   p->stormMotion_->Shutdown();
    p->stormManager_->Shutdown();
    p->chaserManager_->Shutdown();
 }
@@ -744,8 +755,11 @@ void MainUi::Impl::BuildToolBar()
            [this](bool) { ResetZoom(); });
    toolBar_->addSeparator();
 
-   AddToolNotBuilt(icon::kStormMotion, tr("Set the storm motion"),
-      tr("Direction and speed used for storm relative velocity."));
+   AddTool(icon::kStormMotion,
+           tr("Set the storm motion"),
+           tr("Direction and speed used for storm relative velocity. The radar "
+              "works it out unless you set your own."),
+           [this](bool) { EditStormMotion(); });
    smoothingAction_ = AddTool(
       icon::kSmoothing,
       tr("Smoothing"),
@@ -759,8 +773,14 @@ void MainUi::Impl::BuildToolBar()
          }
       },
       true);
-   AddToolNotBuilt(icon::kDealias, tr("Dealias velocity"),
-      tr("Fixes velocity that wraps around to the wrong color when the wind is too fast for the radar."));
+   dealiasAction_ = AddTool(
+      icon::kDealias,
+      tr("Dealias velocity"),
+      tr("Fixes velocity that wraps around to the wrong color when the wind is "
+         "too fast for the radar. Works on BV and SRV."),
+      [this](bool checked) { stormMotion_->SetDealias(checked); },
+      true);
+   dealiasAction_->setChecked(stormMotion_->dealias());
    toolBar_->addSeparator();
 
    showRadarAction_ = AddTool(
@@ -1027,7 +1047,12 @@ void MainUi::Impl::BuildViewMenu(QMenu* menu)
       tr("C&ursor on Every Panel"),
       [&generalSettings](bool checked)
       { generalSettings.cursor_icon_always_on().SetValue(checked); });
-   AddNotBuilt(menu, tr("Dealias..."));
+   QAction* dealiasMenuAction = menu->addAction(tr("&Dealias Velocity"));
+   dealiasMenuAction->setCheckable(true);
+   connect(dealiasMenuAction,
+           &QAction::triggered,
+           dealiasAction_,
+           &QAction::trigger);
    AddNotBuilt(menu, tr("Icon..."));
    QAction* logoAction =
       AddToggle(menu,
@@ -1110,10 +1135,11 @@ void MainUi::Impl::BuildViewMenu(QMenu* menu)
    connect(menu,
            &QMenu::aboutToShow,
            self_,
-           [=, &generalSettings]()
+           [=, this, &generalSettings]()
            {
               cursorAction->setChecked(
                  generalSettings.cursor_icon_always_on().GetValue());
+              dealiasMenuAction->setChecked(dealiasAction_->isChecked());
               logoAction->setChecked(
                  generalSettings.show_map_logo().GetValue());
               metricAction->setChecked(
@@ -2124,6 +2150,128 @@ void MainUi::Impl::EditThreshold()
       map->GetRadarProductGroup(), map->GetRadarProductName(), threshold);
    map->SetColorTableThreshold(threshold);
    panelLink_.MirrorDisplay();
+}
+
+void MainUi::Impl::EditStormMotion()
+{
+   static constexpr int kLastDirection_    = 360;
+   static constexpr int kDirectionStep_    = 5;
+   static constexpr int kMostKnots_        = 120;
+   static constexpr int kUsualDirection_   = 240;
+   static constexpr int kUsualKnots_       = 30;
+
+   using Mode = StormMotion::Mode;
+
+   const map::MapWidget* map  = host_.activeMap_();
+   const auto            site = map != nullptr ? map->GetRadarSite() : nullptr;
+   const auto current =
+      site != nullptr ?
+         stormMotion_->Get(site->id(), GetSweepTime(*map)) :
+         std::nullopt;
+   const auto target = stormManager_->GetTarget();
+   const Mode mode   = stormMotion_->mode();
+
+   QDialog dialog {host_.window_};
+   dialog.setWindowTitle(tr("Storm Motion"));
+
+   auto* layout       = new QGridLayout(&dialog);
+   auto* automaticBox = new QRadioButton(tr("Automatic"), &dialog);
+   auto* stormBox     = new QRadioButton(tr("Selected storm"), &dialog);
+   auto* handBox      = new QRadioButton(tr("Set by hand"), &dialog);
+   auto* directionBox = new QSpinBox(&dialog);
+   auto* speedBox     = new QSpinBox(&dialog);
+   auto* buttons      = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+   const auto makeNote = [&dialog](const QString& text)
+   {
+      auto* note = new QLabel(text, &dialog);
+      note->setStyleSheet(
+         QStringLiteral(".QLabel { color: %1; }").arg(color::kMuted));
+      return note;
+   };
+
+   const bool stormKnown = target.has_value() && target->motion_.has_value();
+   const QString automaticText =
+      current.has_value() && current->mode_ == Mode::Automatic ?
+         tr("Average of all storms, from the radar: %1")
+            .arg(GetFromMotionText(current->motion_)) :
+         tr("Average of all storms, from the radar");
+   const QString stormText =
+      stormKnown ?
+         tr("%1: %2")
+            .arg(target->name_.empty() ? tr("Picked point") :
+                                         QString::fromStdString(target->name_),
+                 GetFromMotionText(*target->motion_)) :
+         tr("None yet. Pick one in the Intercept window.");
+
+   directionBox->setRange(1, kLastDirection_);
+   directionBox->setWrapping(true);
+   directionBox->setSingleStep(kDirectionStep_);
+   directionBox->setPrefix(tr("from "));
+   directionBox->setSuffix(QStringLiteral("\u00b0"));
+   speedBox->setRange(0, kMostKnots_);
+   speedBox->setSuffix(tr(" kt"));
+
+   // Start from what is in use now, which is still air without storms
+   if (current.has_value() && GetKnots(current->motion_) >= 1.0)
+   {
+      const int direction = static_cast<int>(
+         std::lround(GetFromDirection(current->motion_)));
+      directionBox->setValue(direction == 0 ? kLastDirection_ : direction);
+      speedBox->setValue(
+         static_cast<int>(std::lround(GetKnots(current->motion_))));
+   }
+   else
+   {
+      directionBox->setValue(kUsualDirection_);
+      speedBox->setValue(kUsualKnots_);
+   }
+
+   stormBox->setEnabled(stormKnown || mode == Mode::Storm);
+   automaticBox->setChecked(mode == Mode::Automatic);
+   stormBox->setChecked(mode == Mode::Storm);
+   handBox->setChecked(mode == Mode::Hand);
+   directionBox->setEnabled(mode == Mode::Hand);
+   speedBox->setEnabled(mode == Mode::Hand);
+
+   layout->addWidget(automaticBox, 0, 0);
+   layout->addWidget(makeNote(automaticText), 0, 1, 1, 2);
+   layout->addWidget(stormBox, 1, 0);
+   layout->addWidget(makeNote(stormText), 1, 1, 1, 2);
+   layout->addWidget(handBox, 2, 0);
+   layout->addWidget(directionBox, 2, 1);
+   layout->addWidget(speedBox, 2, 2);
+   layout->addWidget(
+      makeNote(tr("The direction is where storms come from, like wind. This "
+                  "changes SRV on every panel.")),
+      3,
+      0,
+      1,
+      3);
+   layout->addWidget(buttons, 4, 0, 1, 3);
+
+   connect(
+      handBox, &QRadioButton::toggled, directionBox, &QWidget::setEnabled);
+   connect(handBox, &QRadioButton::toggled, speedBox, &QWidget::setEnabled);
+   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+   if (dialog.exec() != QDialog::Accepted)
+   {
+      return;
+   }
+
+   if (handBox->isChecked())
+   {
+      stormMotion_->SetByHand(
+         MakeMotionFrom(directionBox->value(), speedBox->value()));
+   }
+   else
+   {
+      stormMotion_->SetMode(stormBox->isChecked() ? Mode::Storm :
+                                                    Mode::Automatic);
+   }
 }
 
 void MainUi::Impl::Zoom(double delta)

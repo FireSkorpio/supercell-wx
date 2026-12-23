@@ -65,7 +65,7 @@ static QString GetValueToolTip(const std::string& name)
       {"VCP",
        "Volume coverage pattern: the set of tilts the radar scans. 12, 212 and "
        "215 are for storms, 31 and 35 for clear air."},
-      {"SMV", "Storm motion, used for storm relative velocity (not built yet)"},
+      {"SMV", "Storm motion, used for storm relative velocity"},
       {"Tilt", "How far up the radar looks"},
       {"Max", "Highest value in this scan"},
       {"Min", "Lowest value in this scan"},
@@ -140,10 +140,6 @@ ProductPanel::ProductPanel(QWidget* parent) :
 
    addHeading(tr("INFO"));
    addValues({"Site", "VST", "Prod", "VCP", "SMV", "Tilt"});
-
-   values_.at("SMV")->setText(tr("not built yet"));
-   values_.at("SMV")->setStyleSheet(
-      QStringLiteral(".QLabel { color: %1; }").arg(color::kDisabled));
 
    addHeading(tr("PRODUCT"));
 
@@ -255,6 +251,11 @@ void ProductPanel::Update(map::MapWidget* map)
    const std::uint16_t vcp = (map != nullptr) ? map->GetVcp() : 0u;
    set("VCP", vcp != 0 ? QString::number(vcp) : QString {});
 
+   UpdateStormMotion(radarSite != nullptr ?
+                        stormMotion_->Get(radarSite->id(),
+                                          GetSweepTime(*map)) :
+                        std::nullopt);
+
    const std::optional<float> elevation =
       (map != nullptr) ? map->GetElevation() : std::nullopt;
    set("Tilt",
@@ -287,6 +288,41 @@ void ProductPanel::Update(map::MapWidget* map)
       set("Max", maximum);
       set("Min", minimum);
    }
+}
+
+void ProductPanel::UpdateStormMotion(
+   const std::optional<StormMotion::Current>& motion)
+{
+   using Mode = StormMotion::Mode;
+
+   QLabel* value = values_.at("SMV");
+   value->setText(motion.has_value() ? GetFromMotionText(motion->motion_) :
+                                       kEmpty_);
+
+   // Stands out while it is not the radar's own
+   const bool    own   = motion.has_value() && motion->mode_ != Mode::Automatic;
+   const QString style = own ? QStringLiteral(".QLabel { color: %1; }")
+                                  .arg(color::kAccent) :
+                               QString {};
+   if (value->styleSheet() != style)
+   {
+      value->setStyleSheet(style);
+   }
+
+   const QString source =
+      !motion.has_value() ?
+         tr("This radar has not sent one. Set it with the storm motion button "
+            "in the toolbar to see SRV.") :
+      motion->mode_ == Mode::Hand ? tr("Set by hand.") :
+      motion->mode_ == Mode::Storm ?
+                                  tr("From the selected storm %1.")
+                                     .arg(QString::fromStdString(motion->storm_)) :
+      GetKnots(motion->motion_) == 0.0 ?
+                                  tr("The radar is not tracking any storms, so "
+                                     "SRV looks the same as velocity."):
+                                  tr("Average of all storms, from the radar.");
+   value->setToolTip(MakeToolTip(
+      tr("Storm motion: where storms come from, and how fast"), source));
 }
 
 void ProductPanel::UpdateTilts(const std::vector<Tilt>& tilts)

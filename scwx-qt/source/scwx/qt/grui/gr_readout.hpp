@@ -2,6 +2,7 @@
 
 #include <scwx/common/geographic.hpp>
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -30,6 +31,11 @@ Readout GetReadout(const map::MapWidget&     map,
 
 /** Highest and lowest value in the sweep shown by the map, with units. */
 std::pair<QString, QString> GetSweepRange(const map::MapWidget& map);
+
+/**
+ * When the radar made the sweep, or the time on screen while there is none.
+ */
+std::chrono::system_clock::time_point GetSweepTime(const map::MapWidget& map);
 
 /** Map scale at a latitude, such as "310 m/px". */
 QString GetMapScale(double latitude, double zoom);

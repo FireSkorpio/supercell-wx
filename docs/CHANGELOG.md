@@ -2,7 +2,31 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
-## Link panels and hover labels
+## Storm motion, storm relative velocity and dealiasing
+
+Added:
+
+- SRV on every tilt, worked out from full-resolution Level 2 velocity. It used to
+  be the radar's own Level 3 SRV, which is only sent for the lowest tilt.
+- Storm motion button in the toolbar. Automatic uses the average motion of all
+  storms that the radar itself uses for its SRV. It can also follow the storm
+  selected in the Intercept window, or be set by hand. The INFO panel shows it as
+  SMV, in the direction storms come from and knots, in blue when it is not the
+  radar's own.
+- Dealias button in the toolbar and View menu, on by default and saved. It
+  corrects velocity that wrapped around in strong wind, on BV and SRV. Checked
+  against the Weather Service's own corrected velocity on two tornado outbreaks
+  (KINX 2024-05-06, KTLX 2024-04-27): the same in 99.7% or more of the bins.
+
+Limits:
+
+- A motion set by hand lasts until the app closes. The next start is automatic.
+- Without storms the radar sends a motion of 0 kt, so SRV looks like velocity.
+- A radar that sends no Level 3 SRV, such as a terminal radar, has no automatic
+  motion. Set one by hand.
+- Dealiasing can still get a small patch wrong far from the radar, mostly beyond
+  200 km.
+
 
 Added:
 
@@ -22,7 +46,7 @@ Changed:
 Limits:
 
 - A panel without the chosen tilt uses the closest one it has. Level 3 products stop
-  at 3.1 degrees, and storm relative velocity only has the lowest tilt for now.
+  at 3.1 degrees.
 - A threshold is shared by panels with the same product. 20 dBZ means nothing to
   a velocity panel.
 - A panel with "Link view" turned off in its right-click menu is left alone.
