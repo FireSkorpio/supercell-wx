@@ -30,4 +30,11 @@ GetVelocityScan(const std::shared_ptr<wsr88d::rda::ElevationScan>& scan,
                 const std::optional<Motion>&                       motion,
                 float elevationDegrees);
 
+/**
+ * A copy of a sweep with normalized rotation of the dealiased velocity in place
+ * of the velocity. Shared like GetVelocityScan.
+ */
+std::shared_ptr<wsr88d::rda::ElevationScan>
+GetRotationScan(const std::shared_ptr<wsr88d::rda::ElevationScan>& scan);
+
 } // namespace scwx::storm

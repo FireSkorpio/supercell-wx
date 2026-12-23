@@ -1,4 +1,5 @@
 #include <scwx/storm/velocity_scan.hpp>
+#include <scwx/storm/rotation.hpp>
 #include <scwx/storm/velocity.hpp>
 
 #include <algorithm>
@@ -19,6 +20,8 @@ using wsr88d::rda::GenericRadarData;
 // have no room for what was wrapped around.
 static constexpr float         kScale_       = 2.0f;
 static constexpr float         kOffset_      = 512.0f;
+// Normalized rotation in hundredths, up to 5.1 either way
+static constexpr float         kRotationScale_ = 100.0f;
 static constexpr std::uint16_t kRangeFolded_ = 1;
 static constexpr float         kFirstLevel_  = 2.0f;
 static constexpr float         kLastLevel_   = 1023.0f;
@@ -34,8 +37,11 @@ class VelocityBlock : public GenericRadarData::MomentDataBlock
 public:
    explicit VelocityBlock(
       std::shared_ptr<GenericRadarData::MomentDataBlock> original,
-      std::vector<std::uint16_t>                         levels) :
-       original_ {std::move(original)}, levels_ {std::move(levels)}
+      std::vector<std::uint16_t>                         levels,
+      float                                              scale) :
+       original_ {std::move(original)},
+       levels_ {std::move(levels)},
+       scale_ {scale}
    {
    }
 
@@ -68,7 +74,7 @@ public:
       static constexpr std::uint8_t kWordSize_ = 16;
       return kWordSize_;
    }
-   [[nodiscard]] float       scale() const override { return kScale_; }
+   [[nodiscard]] float       scale() const override { return scale_; }
    [[nodiscard]] float       offset() const override { return kOffset_; }
    [[nodiscard]] const void* data_moments() const override
    {
@@ -78,6 +84,7 @@ public:
 private:
    std::shared_ptr<GenericRadarData::MomentDataBlock> original_;
    std::vector<std::uint16_t>                         levels_;
+   float                                              scale_;
 };
 
 class VelocityRadial : public GenericRadarData
@@ -142,6 +149,7 @@ struct SavedScan
    bool                         dealiased_ {};
    std::optional<Motion>        motion_ {};
    float                        elevationDegrees_ {};
+   bool                         rotation_ {};
    std::weak_ptr<ElevationScan> result_ {};
 };
 
@@ -156,7 +164,8 @@ static bool IsSame(const std::optional<Motion>& a,
 }
 
 static std::shared_ptr<ElevationScan> MakeScan(const ElevationScan& scan,
-                                               const VelocitySweep& sweep)
+                                               const VelocitySweep& sweep,
+                                               float                scale)
 {
    auto result = std::make_shared<ElevationScan>();
 
@@ -182,7 +191,7 @@ static std::shared_ptr<ElevationScan> MakeScan(const ElevationScan& scan,
          if (!std::isnan(value))
          {
             levels[gate] = static_cast<std::uint16_t>(
-               std::clamp(std::round(value * kScale_ + kOffset_),
+               std::clamp(std::round(value * scale + kOffset_),
                           kFirstLevel_,
                           kLastLevel_));
          }
@@ -196,24 +205,25 @@ static std::shared_ptr<ElevationScan> MakeScan(const ElevationScan& scan,
       result->emplace(index,
                       std::make_shared<VelocityRadial>(
                          radial,
-                         std::make_shared<VelocityBlock>(moment,
-                                                         std::move(levels))));
+                         std::make_shared<VelocityBlock>(
+                            moment, std::move(levels), scale)));
    }
 
    return result;
 }
 
-std::shared_ptr<ElevationScan>
-GetVelocityScan(const std::shared_ptr<ElevationScan>& scan,
-                bool                                  dealias,
-                const std::optional<Motion>&          motion,
-                float                                 elevationDegrees)
+static std::shared_ptr<ElevationScan>
+GetScan(const std::shared_ptr<ElevationScan>& scan,
+        bool                                  dealias,
+        const std::optional<Motion>&          motion,
+        float                                 elevationDegrees,
+        bool                                  rotation)
 {
    static std::mutex            mutex {};
    static std::list<SavedSweep> sweeps {}; // Last used first
    static std::list<SavedScan>  scans {};
 
-   if (scan == nullptr || scan->empty() || (!dealias && !motion.has_value()))
+   if (scan == nullptr || scan->empty())
    {
       return scan;
    }
@@ -245,6 +255,7 @@ GetVelocityScan(const std::shared_ptr<ElevationScan>& scan,
    {
       if (saved.scan_.lock() == scan && saved.dealiased_ == dealias &&
           saved.elevationDegrees_ == elevationDegrees &&
+          saved.rotation_ == rotation &&
           IsSame(saved.motion_, motion))
       {
          if (auto result = saved.result_.lock(); result != nullptr)
@@ -283,19 +294,46 @@ GetVelocityScan(const std::shared_ptr<ElevationScan>& scan,
    }
 
    std::shared_ptr<ElevationScan> result {};
-   if (motion.has_value())
+   if (rotation)
+   {
+      VelocitySweep normalized = sweeps.front().sweep_;
+      MakeNormalizedRotation(normalized);
+      result = MakeScan(*scan, normalized, kRotationScale_);
+   }
+   else if (motion.has_value())
    {
       VelocitySweep relative = sweeps.front().sweep_;
       MakeStormRelative(relative, *motion, elevationDegrees);
-      result = MakeScan(*scan, relative);
+      result = MakeScan(*scan, relative, kScale_);
    }
    else
    {
-      result = MakeScan(*scan, sweeps.front().sweep_);
+      result = MakeScan(*scan, sweeps.front().sweep_, kScale_);
    }
 
-   scans.push_back({scan, dealias, motion, elevationDegrees, result});
+   scans.push_back(
+      {scan, dealias, motion, elevationDegrees, rotation, result});
    return result;
+}
+
+std::shared_ptr<ElevationScan>
+GetVelocityScan(const std::shared_ptr<ElevationScan>& scan,
+                bool                                  dealias,
+                const std::optional<Motion>&          motion,
+                float                                 elevationDegrees)
+{
+   if (!dealias && !motion.has_value())
+   {
+      return scan;
+   }
+   return GetScan(scan, dealias, motion, elevationDegrees, false);
+}
+
+std::shared_ptr<ElevationScan>
+GetRotationScan(const std::shared_ptr<ElevationScan>& scan)
+{
+   // Folded velocity would look like the strongest rotation
+   return GetScan(scan, true, std::nullopt, 0.0f, true);
 }
 
 } // namespace scwx::storm
