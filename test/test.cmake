@@ -60,6 +60,7 @@ set(SRC_TYPES_TESTS source/scwx/types/ondas_types.test.cpp)
 set(SRC_QT_GRUI_TESTS source/scwx/qt/grui/gr_distance_tool.test.cpp
                       source/scwx/qt/grui/gr_panel_link.test.cpp) # FORK
 set(SRC_SPOTTER_TESTS source/scwx/spotter/spotter.test.cpp) # FORK
+set(SRC_OUTLOOK_TESTS source/scwx/outlook/outlook.test.cpp) # FORK
 set(SRC_STORM_TESTS source/scwx/storm/custom_product.test.cpp
                     source/scwx/storm/custom_scan.test.cpp
                     source/scwx/storm/hail.test.cpp
@@ -100,6 +101,7 @@ add_executable(wxtest ${SRC_MAIN}
                       ${SRC_QT_UTIL_TESTS}
                       ${SRC_TYPES_TESTS}
                       ${SRC_SPOTTER_TESTS}
+                      ${SRC_OUTLOOK_TESTS}
                       ${SRC_STORM_TESTS}
                       ${SRC_UTIL_TESTS}
                       ${SRC_WSR88D_TESTS}

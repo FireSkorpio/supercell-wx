@@ -117,6 +117,12 @@ set(HDR_GRIB include/scwx/grib/grib_field.hpp
              include/scwx/grib/lambert_grid.hpp)
 set(SRC_GRIB source/scwx/grib/grib_field.cpp
              source/scwx/grib/lambert_grid.cpp)
+set(HDR_OUTLOOK include/scwx/outlook/bulletins.hpp # FORK
+                include/scwx/outlook/geo_shapes.hpp
+                include/scwx/outlook/outlook.hpp)
+set(SRC_OUTLOOK source/scwx/outlook/bulletins.cpp
+                source/scwx/outlook/geo_shapes.cpp
+                source/scwx/outlook/outlook.cpp)
 set(HDR_STORM include/scwx/storm/column_scan.hpp
               include/scwx/storm/custom_product.hpp
               include/scwx/storm/custom_scan.hpp
@@ -328,6 +334,8 @@ add_library(wxdata OBJECT ${HDR_AWIPS}
                           ${HDR_GRIB}
                           ${SRC_GRIB}
                           ${HDR_STORM}
+                          ${HDR_OUTLOOK}
+                          ${SRC_OUTLOOK}
                           ${SRC_STORM}
                           ${HDR_TYPES}
                           ${SRC_TYPES}
