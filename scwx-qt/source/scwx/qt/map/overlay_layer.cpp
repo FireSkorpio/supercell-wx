@@ -528,7 +528,8 @@ void OverlayLayer::Impl::RenderProductName(
    if (radarProductView != nullptr)
    {
       // Render product name
-      const std::string productName = radarProductView->GetRadarProductName();
+      const std::string productName =
+         radarProductView->GetRadarProductLabel(); // FORK
       const std::optional<float> elevation = radarProductView->elevation();
 
       if (productName.length() > 0 && !productName.starts_with('?'))

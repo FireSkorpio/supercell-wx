@@ -1,0 +1,30 @@
+// Strongest counterclockwise rotation in the lowest 3 km (10,000 feet), on the
+// NROT scale: 1 is significant and 2.5 extreme
+
+Product
+{
+   Name            = "ROT"
+   Category        = "NROT"
+   min_br_required = 20
+}
+
+Program
+{
+   float strongest;
+
+   if ( constants.range_km < 15 )
+   {
+      return constants.ND;        // Ground clutter looks like rotation
+   }
+
+   enumerate levels from 0 to 3000
+   {
+      strongest = max( strongest, NROTfromHGT( level.height ) );
+   }
+
+   if ( strongest < 0.4 )
+   {
+      return constants.ND;        // Leave out what is only noise
+   }
+   return strongest;
+}

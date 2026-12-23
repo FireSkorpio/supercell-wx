@@ -118,9 +118,12 @@ set(HDR_GRIB include/scwx/grib/grib_field.hpp
 set(SRC_GRIB source/scwx/grib/grib_field.cpp
              source/scwx/grib/lambert_grid.cpp)
 set(HDR_STORM include/scwx/storm/column_scan.hpp
+              include/scwx/storm/custom_product.hpp
+              include/scwx/storm/custom_scan.hpp
               include/scwx/storm/freezing_level.hpp
               include/scwx/storm/hail.hpp
               include/scwx/storm/live_table.hpp
+              include/scwx/storm/moment_sweep.hpp
               include/scwx/storm/precip_type.hpp
               include/scwx/storm/storm_cells.hpp
               include/scwx/storm/storm_math.hpp
@@ -131,9 +134,12 @@ set(HDR_STORM include/scwx/storm/column_scan.hpp
               include/scwx/storm/storm_update.hpp
               include/scwx/storm/town_list.hpp)
 set(SRC_STORM source/scwx/storm/column_scan.cpp
+              source/scwx/storm/custom_product.cpp
+              source/scwx/storm/custom_scan.cpp
               source/scwx/storm/freezing_level.cpp
               source/scwx/storm/hail.cpp
               source/scwx/storm/live_table.cpp
+              source/scwx/storm/moment_sweep.cpp
               source/scwx/storm/precip_type.cpp
               source/scwx/storm/storm_cells.cpp
               source/scwx/storm/storm_math.cpp

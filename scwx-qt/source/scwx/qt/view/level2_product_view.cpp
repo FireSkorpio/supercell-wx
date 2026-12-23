@@ -1,4 +1,5 @@
 #include <scwx/qt/view/level2_product_view.hpp>
+#include <scwx/qt/grui/gr_custom_products.hpp> // FORK
 #include <scwx/qt/grui/gr_freezing_level.hpp> // FORK
 #include <scwx/qt/grui/gr_precip_types.hpp>   // FORK
 #include <scwx/qt/grui/gr_storm_motion.hpp>   // FORK
@@ -8,6 +9,7 @@
 #include <scwx/common/characters.hpp>
 #include <scwx/common/constants.hpp>
 #include <scwx/storm/column_scan.hpp>   // FORK
+#include <scwx/storm/custom_scan.hpp>   // FORK
 #include <scwx/storm/precip_type.hpp>   // FORK
 #include <scwx/storm/velocity_scan.hpp> // FORK
 #include <scwx/util/logger.hpp>
@@ -94,6 +96,15 @@ static const std::unordered_map<common::Level2Product, std::string>
                   {common::Level2Product::VilDensity, "g/m\302\263"},    // FORK
                   {common::Level2Product::SevereHailProbability, "%"}, // FORK
                   {common::Level2Product::HailSize, "in"}};            // FORK
+
+// FORK: A custom product in a built-in category has the units of that product
+static const std::unordered_map<std::string, common::Level2Product>
+   categoryProducts_ {
+      {"BV", common::Level2Product::Velocity},
+      {"SRV", common::Level2Product::StormRelativeVelocity},
+      {"SW", common::Level2Product::SpectrumWidth},
+      {"ET", common::Level2Product::EchoTops},
+      {"CC", common::Level2Product::CorrelationCoefficient}};
 
 class Level2ProductView::Impl
 {
@@ -185,6 +196,22 @@ public:
                  const std::vector<float>&                          elevations,
                  std::chrono::system_clock::time_point time) const;
 
+   // FORK: A product the user wrote
+   [[nodiscard]] bool IsCustomProduct() const;
+   [[nodiscard]] std::shared_ptr<wsr88d::rda::ElevationScan>
+   GetCustomScan(std::chrono::system_clock::time_point lowestTime,
+                 storm::VolumeScan                     reflectivity,
+                 std::chrono::system_clock::time_point time) const;
+   [[nodiscard]] storm::VolumeScan
+   GetVolume(wsr88d::rda::DataBlockType            type,
+             const std::vector<float>&             elevations,
+             std::chrono::system_clock::time_point lowestTime,
+             std::chrono::system_clock::time_point time) const;
+   [[nodiscard]] std::optional<storm::FreezingLevel>
+   GetFreezingLevel(std::chrono::system_clock::time_point time) const;
+   /** What the units are those of. */
+   [[nodiscard]] common::Level2Product GetUnitsProduct() const;
+
    // FORK: Colored by precipitation type
    [[nodiscard]] std::shared_ptr<wsr88d::rda::ElevationScan>
    GetPrecipScan(
@@ -203,6 +230,10 @@ public:
       grui::StormMotion::Instance()}; // FORK
    std::shared_ptr<grui::FreezingLevels> freezingLevels_ {
       grui::FreezingLevels::Instance()}; // FORK
+   std::shared_ptr<grui::CustomProducts> customProducts_ {
+      grui::CustomProducts::Instance()}; // FORK
+   // FORK: The one on the map. Null for any other product.
+   std::atomic<std::shared_ptr<const storm::CustomProduct>> customProduct_ {};
 
    boost::asio::thread_pool threadPool_ {1u};
 
@@ -315,7 +346,8 @@ void Level2ProductView::ConnectRadarProductManager()
            this,
            [this]()
            {
-              if (p->dataBlockType_ == wsr88d::rda::DataBlockType::MomentVel)
+              if (p->dataBlockType_ == wsr88d::rda::DataBlockType::MomentVel ||
+                  p->IsCustomProduct())
               {
                  Update();
               }
@@ -337,7 +369,18 @@ void Level2ProductView::ConnectRadarProductManager()
            {
               if (p->product_ ==
                      common::Level2Product::SevereHailProbability ||
-                  p->product_ == common::Level2Product::HailSize)
+                  p->product_ == common::Level2Product::HailSize ||
+                  p->IsCustomProduct())
+              {
+                 Update();
+              }
+           });
+   connect(p->customProducts_.get(),
+           &grui::CustomProducts::Changed,
+           this,
+           [this]()
+           {
+              if (p->IsCustomProduct())
               {
                  Update();
               }
@@ -349,6 +392,7 @@ void Level2ProductView::DisconnectRadarProductManager()
    disconnect(p->stormMotion_.get(), nullptr, this, nullptr);    // FORK
    disconnect(p->freezingLevels_.get(), nullptr, this, nullptr); // FORK
    disconnect(p->precipTypes_.get(), nullptr, this, nullptr);    // FORK
+   disconnect(p->customProducts_.get(), nullptr, this, nullptr); // FORK
    disconnect(radar_product_manager().get(),
               &manager::RadarProductManager::DataReloaded,
               this,
@@ -461,7 +505,8 @@ std::chrono::system_clock::time_point Level2ProductView::sweep_time() const
 
 float Level2ProductView::unit_scale() const
 {
-   switch (p->product_)
+   const common::Level2Product product = p->GetUnitsProduct(); // FORK
+   switch (product)
    {
    case common::Level2Product::Velocity:
    case common::Level2Product::StormRelativeVelocity: // FORK
@@ -477,7 +522,7 @@ float Level2ProductView::unit_scale() const
 
    if (p->otherUnits_ == types::OtherUnits::Default)
    {
-      auto it = productScale_.find(p->product_);
+      auto it = productScale_.find(product);
       if (it != productScale_.cend())
       {
          return it->second;
@@ -489,7 +534,8 @@ float Level2ProductView::unit_scale() const
 
 std::string Level2ProductView::units() const
 {
-   switch (p->product_)
+   const common::Level2Product product = p->GetUnitsProduct(); // FORK
+   switch (product)
    {
    case common::Level2Product::Velocity:
    case common::Level2Product::StormRelativeVelocity: // FORK
@@ -503,9 +549,16 @@ std::string Level2ProductView::units() const
       break;
    }
 
+   // FORK
+   if (const auto custom = p->customProduct_.load();
+       custom != nullptr && product == p->product_)
+   {
+      return custom->category().units_;
+   }
+
    if (p->otherUnits_ == types::OtherUnits::Default)
    {
-      auto it = productUnits_.find(p->product_);
+      auto it = productUnits_.find(product);
       if (it != productUnits_.cend())
       {
          return it->second;
@@ -586,6 +639,10 @@ Level2ProductView::GetCfpMomentData() const
 void Level2ProductView::LoadColorTable(
    std::shared_ptr<common::ColorTable> colorTable)
 {
+   if (p->IsCustomProduct()) // FORK: It has its own
+   {
+      return;
+   }
    p->colorTable_ = colorTable;
    UpdateColorTableLut();
 }
@@ -595,6 +652,12 @@ std::pair<float, float> Level2ProductView::GetColorTableRange() const
    if (p->momentDataBlock0_ == nullptr)
    {
       return RadarProductView::GetColorTableRange();
+   }
+
+   // FORK
+   if (const auto custom = p->customProduct_.load(); custom != nullptr)
+   {
+      return {custom->category().minimum_, custom->category().maximum_};
    }
 
    const float offset = p->momentDataBlock0_->offset();
@@ -700,7 +763,11 @@ void Level2ProductView::Impl::SetProduct(common::Level2Product product)
 
    auto it = blockTypes_.find(product);
 
-   if (it != blockTypes_.end())
+   if (IsCustomProduct()) // FORK
+   {
+      dataBlockType_ = wsr88d::rda::DataBlockType::MomentRef;
+   }
+   else if (it != blockTypes_.end())
    {
       dataBlockType_ = it->second;
    }
@@ -768,7 +835,7 @@ void Level2ProductView::UpdateColorTableLut()
    case common::Level2Product::CorrelationCoefficient:
    default:
       rangeMin = 1;
-      rangeMax = 255;
+      rangeMax = p->IsCustomProduct() ? p->GetLastVelocityLevel() : 255; // FORK
       break;
 
    case common::Level2Product::DifferentialReflectivity:
@@ -867,6 +934,27 @@ void Level2ProductView::ComputeSweep()
    std::chrono::system_clock::time_point       requestedTime {selected_time()};
    types::RadarProductLoadStatus               loadStatus {};
 
+   // FORK
+   if (p->IsCustomProduct())
+   {
+      const auto custom = p->customProducts_->Get(p->product_);
+      p->customProduct_ = custom;
+
+      const auto colorTable =
+         custom != nullptr ? p->customProducts_->GetColorTable(*custom) :
+                             nullptr;
+      if (p->colorTable_ != colorTable)
+      {
+         p->colorTable_ = colorTable;
+      }
+      if (colorTable == nullptr)
+      {
+         set_load_status(types::RadarProductLoadStatus::ProductNotAvailable);
+         Q_EMIT SweepNotComputed(types::NoUpdateReason::NotAvailable);
+         return;
+      }
+   }
+
    std::vector<float> newElevationCuts {};
    std::tie(
       radarData, p->elevationCut_, newElevationCuts, std::ignore, loadStatus) =
@@ -908,6 +996,7 @@ void Level2ProductView::ComputeSweep()
        (showSmoothedRangeFolding == p->lastShowSmoothedRangeFolding_ ||
         !smoothingEnabled))
    {
+      UpdateColorTableLut(); // FORK: The colors of a custom product
       Q_EMIT SweepNotComputed(types::NoUpdateReason::NoChange);
       return;
    }
@@ -1533,7 +1622,7 @@ types::EchoTopsUnits Level2ProductView::Impl::GetEchoTopsUnits()
 // FORK
 bool Level2ProductView::Impl::IsColumnProduct() const
 {
-   return columnProducts_.contains(product_);
+   return columnProducts_.contains(product_) || IsCustomProduct();
 }
 
 // FORK
@@ -1543,10 +1632,6 @@ Level2ProductView::Impl::GetColumnScan(
    const std::vector<float>&                          elevations,
    std::chrono::system_clock::time_point              time) const
 {
-   // In a scan that is still going on, high tilts are from the one before. Older
-   // ones are from before the radar changed its set of tilts.
-   static constexpr auto kOldest_ = std::chrono::minutes {12};
-
    const auto first = lowest->cbegin();
    if (first == lowest->cend() || first->second == nullptr)
    {
@@ -1555,39 +1640,144 @@ Level2ProductView::Impl::GetColumnScan(
    const auto lowestTime = scwx::util::TimePoint(
       first->second->modified_julian_date(), first->second->collection_time());
 
+   auto volume = GetVolume(dataBlockType_, elevations, lowestTime, time);
+   if (IsCustomProduct())
+   {
+      return GetCustomScan(lowestTime, std::move(volume), time);
+   }
+
+   const storm::ColumnProduct product = columnProducts_.at(product_);
+
+   std::optional<storm::FreezingLevel> freezingLevel {};
+   if (storm::NeedsFreezingLevel(product))
+   {
+      freezingLevel = GetFreezingLevel(lowestTime);
+      if (!freezingLevel.has_value())
+      {
+         return nullptr;
+      }
+   }
+
+   return storm::GetColumnScan(
+      volume,
+      product,
+      units::length::meters<double> {
+         self_->radar_product_manager()->radar_site()->altitude()}
+         .value(),
+      freezingLevel);
+}
+
+// FORK
+storm::VolumeScan Level2ProductView::Impl::GetVolume(
+   wsr88d::rda::DataBlockType            type,
+   const std::vector<float>&             elevations,
+   std::chrono::system_clock::time_point lowestTime,
+   std::chrono::system_clock::time_point time) const
+{
+   // In a scan that is still going on, high tilts are from the one before. Older
+   // ones are from before the radar changed its set of tilts.
+   static constexpr auto kOldest_ = std::chrono::minutes {12};
+
    const auto        products = self_->radar_product_manager();
    storm::VolumeScan volume {};
    for (const float elevation : elevations)
    {
       const auto [scan, found, cuts, scanTime, status] =
-         products->GetLevel2Data(dataBlockType_, elevation, time);
+         products->GetLevel2Data(type, elevation, time);
       if (scan != nullptr && found == elevation &&
           std::chrono::abs(scanTime - lowestTime) <= kOldest_)
       {
          volume.emplace_back(elevation, scan);
       }
    }
+   return volume;
+}
 
-   const storm::ColumnProduct product = columnProducts_.at(product_);
-   const auto                 site    = products->radar_site();
+// FORK
+std::optional<storm::FreezingLevel> Level2ProductView::Impl::GetFreezingLevel(
+   std::chrono::system_clock::time_point time) const
+{
+   const auto site    = self_->radar_product_manager()->radar_site();
+   const auto current = freezingLevels_->Get(
+      site->id(), {site->latitude(), site->longitude()}, time);
+   return current.has_value() ? std::make_optional(current->level_) :
+                                std::nullopt;
+}
 
-   std::optional<storm::FreezingLevel> freezingLevel {};
-   if (storm::NeedsFreezingLevel(product))
+// FORK
+bool Level2ProductView::Impl::IsCustomProduct() const
+{
+   return common::GetCustomSlot(product_).has_value();
+}
+
+// FORK
+std::shared_ptr<wsr88d::rda::ElevationScan>
+Level2ProductView::Impl::GetCustomScan(
+   std::chrono::system_clock::time_point lowestTime,
+   storm::VolumeScan                     reflectivity,
+   std::chrono::system_clock::time_point time) const
+{
+   const auto products = self_->radar_product_manager();
+   const auto site     = products->radar_site();
+   const auto custom   = customProduct_.load();
+
+   storm::CustomInputs inputs {};
+   inputs.radarMeters_ =
+      units::length::meters<double> {site->altitude()}.value();
+
+   for (std::size_t i = 0; i < storm::kCustomMoments_; ++i)
    {
-      const auto current = freezingLevels_->Get(
-         site->id(), {site->latitude(), site->longitude()}, lowestTime);
-      if (!current.has_value())
+      const auto moment = static_cast<storm::CustomMoment>(i);
+      auto&      volume = inputs.volumes_.at(i);
+      if (moment == storm::CustomMoment::Reflectivity)
       {
-         return nullptr;
+         volume = reflectivity;
       }
-      freezingLevel = current->level_;
+      else if (custom->Uses(moment))
+      {
+         // Low tilts are done twice, once for velocity, at slightly other angles
+         const auto type = storm::GetDataBlockType(moment);
+         const auto [scan, found, cuts, scanTime, status] =
+            products->GetLevel2Data(type, 0.0f, time);
+         volume = GetVolume(type, cuts, lowestTime, time);
+      }
    }
 
-   return storm::GetColumnScan(
-      volume,
-      product,
-      units::length::meters<double> {site->altitude()}.value(),
-      freezingLevel);
+   if (custom->UsesTemperature())
+   {
+      inputs.freezingLevel_ = GetFreezingLevel(lowestTime);
+   }
+   if (custom->Uses(storm::CustomMoment::StormRelativeVelocity))
+   {
+      const auto motion = stormMotion_->Get(site->id(), lowestTime);
+      if (motion.has_value())
+      {
+         inputs.motion_ = motion->motion_;
+      }
+   }
+   return storm::GetCustomScan(custom, inputs);
+}
+
+// FORK
+common::Level2Product Level2ProductView::Impl::GetUnitsProduct() const
+{
+   const auto custom = customProduct_.load();
+   if (custom != nullptr && custom->category().colorTable_ == nullptr)
+   {
+      const auto it = categoryProducts_.find(custom->category().name_);
+      if (it != categoryProducts_.cend())
+      {
+         return it->second;
+      }
+   }
+   return product_;
+}
+
+// FORK
+std::string Level2ProductView::GetRadarProductLabel() const
+{
+   const auto custom = p->customProducts_->Get(p->product_);
+   return custom != nullptr ? custom->name() : GetRadarProductName();
 }
 
 // FORK: Corrected velocity needs more than 8 bits
@@ -2170,6 +2360,10 @@ Level2ProductView::GetDataLevelCode(std::uint16_t level) const
       break;
 
    default:
+      if (p->IsCustomProduct() && level == RANGE_FOLDED) // FORK
+      {
+         return wsr88d::DataLevelCode::RangeFolded;
+      }
       break;
    }
 
@@ -2210,6 +2404,7 @@ std::optional<float> Level2ProductView::GetDataValue(std::uint16_t level) const
       break;
 
    default:
+      threshold = p->IsCustomProduct() ? 2 : threshold; // FORK
       break;
    }
 

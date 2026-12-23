@@ -273,6 +273,10 @@ TEST(PrecipType, Map)
    EXPECT_EQ(MakePrecipTypeMap(fields), nullptr);
 }
 
+// Private to this file, as other tests have classes of the same name
+namespace
+{
+
 class FakeReflectivity : public GenericRadarData::MomentDataBlock
 {
 public:
@@ -332,6 +336,8 @@ private:
    std::shared_ptr<FakeReflectivity> block_ {
       std::make_shared<FakeReflectivity>()};
 };
+
+} // namespace
 
 TEST(PrecipType, Scan)
 {

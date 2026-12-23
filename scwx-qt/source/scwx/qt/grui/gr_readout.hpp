@@ -29,6 +29,12 @@ struct Readout
 Readout GetReadout(const map::MapWidget&     map,
                    const common::Coordinate& coordinate);
 
+/**
+ * False while the map says there is no data. The view then still holds the
+ * last sweep it had, which is not what is on screen.
+ */
+bool HasSweep(const map::MapWidget& map);
+
 /** Highest and lowest value in the sweep shown by the map, with units. */
 std::pair<QString, QString> GetSweepRange(const map::MapWidget& map);
 

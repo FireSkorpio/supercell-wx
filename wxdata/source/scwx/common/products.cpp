@@ -277,23 +277,77 @@ RadarProductGroup GetRadarProductGroup(const std::string& name)
    }
 }
 
+// FORK
+static const std::vector<std::string>& GetCustomNames()
+{
+   static const std::vector<std::string> kNames_ = []()
+   {
+      std::vector<std::string> names {};
+      for (std::size_t slot = 1; slot <= kCustomSlots_; ++slot)
+      {
+         names.push_back("USR" + std::to_string(slot));
+      }
+      return names;
+   }();
+   return kNames_;
+}
+
+// FORK
+std::optional<std::size_t> GetCustomSlot(Level2Product product)
+{
+   return product >= Level2Product::Custom &&
+                product <= Level2Product::CustomLast ?
+             std::make_optional(static_cast<std::size_t>(product) -
+                                static_cast<std::size_t>(Level2Product::Custom)) :
+             std::nullopt;
+}
+
+// FORK
+Level2Product GetCustomProduct(std::size_t slot)
+{
+   return slot < kCustomSlots_ ?
+             static_cast<Level2Product>(
+                static_cast<std::size_t>(Level2Product::Custom) + slot) :
+             Level2Product::Unknown;
+}
+
 const std::string& GetLevel2Name(Level2Product product)
 {
+   if (const auto slot = GetCustomSlot(product); slot.has_value()) // FORK
+   {
+      return GetCustomNames().at(*slot);
+   }
    return level2Name_.at(product);
 }
 
 const std::string& GetLevel2Description(Level2Product product)
 {
+   if (GetCustomSlot(product).has_value()) // FORK
+   {
+      return GetLevel2Name(product);
+   }
    return level2Description_.at(product);
 }
 
 const std::string& GetLevel2Palette(Level2Product product)
 {
+   if (GetCustomSlot(product).has_value()) // FORK
+   {
+      // The view has the colors of these
+      return level2Palette_.at(Level2Product::Reflectivity);
+   }
    return level2Palette_.at(product);
 }
 
 Level2Product GetLevel2Product(const std::string& name)
 {
+   const auto custom = std::ranges::find(GetCustomNames(), name); // FORK
+   if (custom != GetCustomNames().cend())
+   {
+      return GetCustomProduct(
+         static_cast<std::size_t>(custom - GetCustomNames().cbegin()));
+   }
+
    auto result = std::find_if(
       level2Name_.cbegin(),
       level2Name_.cend(),

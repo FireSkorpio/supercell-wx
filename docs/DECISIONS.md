@@ -211,6 +211,29 @@ KTLX):
 | KINX | 0.83 in | 0.96 in | 34% | 37% |
 | KTLX | 0.65 in | 0.71 in | 24% | 22% |
 
+## Custom products use GR2Analyst's file format
+
+There are already files around in that format, and it is described in a public guide.
+The reader and calculator are our own, written from that guide, and the six examples
+are ours too. No code from GR is used.
+
+- `storm/custom_product.cpp` turns a file into steps and runs them for each place.
+  A file can only do math on radar data. It cannot open files, use the network or
+  run forever: files over 1 MB, deep nesting and more than three loops inside each
+  other are refused.
+- Missing values are -32 for BR and 0 for everything else.
+- KDP is not in Level 2, so the app works it out from PHI like the radar does (Park
+  and others 2009): the slope over 9 gates at 40 dBZ or more and over 25 below that,
+  only where CC is 0.9 or more. Compared with the radar's own (N0K) for the same sweep,
+  the correlation is 0.88 for KTLX 2024-04-28 and 0.85 for KINX 2024-05-07. Where it
+  is 1.5 or more, the averages are 2.08 against 2.02 and 2.21 against 2.12.
+- The grid is half a degree by 250 m to 230 km. One product takes 6 to 270 ms per
+  scan on this PC.
+- The examples are copied to the folder only when the app makes the folder, so
+  deleting one is for good.
+- A product keeps its number (USR1 to USR16) in the settings by the name of its file,
+  so a panel still has the right one after a restart.
+
 ## Precipitation type comes from the HRRR model
 
 The radar cannot see what reaches the ground. Its own classification (HCA) is

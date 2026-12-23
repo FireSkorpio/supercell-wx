@@ -2,6 +2,35 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Custom products
+
+Added:
+
+- Products can be written as small text files, in the format GR2Analyst uses for its
+  user defined products (`.rsl.txt`). They are in the new CUSTOM PRODUCTS part of the
+  side panel and under Derived > Custom Products, for live radar and past events.
+- Six examples to start from: CR (composite reflectivity), H50 (height of the 50 dBZ
+  core above freezing), KDPC and ZDRC (KDP and ZDR columns), ROT (low-level rotation)
+  and VII (ice in a storm).
+- Derived > Custom Products > Open Folder shows where the files are. A file that is
+  added, changed or removed there shows up in the app right away.
+- A file with a mistake is greyed out. Pointing at it says which line is wrong.
+
+Fixed:
+
+- The side panel and the status bar kept the numbers of the last scan while a map
+  said there is no data.
+
+Limits:
+
+- Up to 16 at once, and they reach 230 km.
+- Only the heights of 0 and -20 C are known. Other temperatures are worked out from
+  those two, so they get less sure the further away they are.
+- KDP, ZDR and CC need a radar with dual polarization, which came between 2011 and
+  2013.
+- Only made from the public guide to the format. A file that uses something the guide
+  does not have may be greyed out.
+
 ## Coloring by precipitation type
 
 Added:

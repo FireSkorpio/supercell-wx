@@ -75,6 +75,7 @@ public:
       precipMixColors_.SetDefault("");
       precipFreezingRainColors_.SetDefault("");
       precipSnowColors_.SetDefault("");
+      customProducts_.SetDefault("");
 
       markersHail_.SetDefault(true);
       markersHailHundredths_.SetDefault(100);
@@ -129,6 +130,7 @@ public:
    settings::SettingsVariable<std::string> precipFreezingRainColors_ {
       "precip_freezing_rain_colors"};
    settings::SettingsVariable<std::string> precipSnowColors_ {"precip_snow_colors"};
+   settings::SettingsVariable<std::string> customProducts_ {"custom_products"};
    settings::SettingsVariable<bool> markersHail_ {"markers_hail"};
    settings::SettingsVariable<std::int64_t> markersHailHundredths_ {"markers_hail_hundredths"};
    settings::SettingsVariable<bool> markersRotation_ {"markers_rotation"};
@@ -171,6 +173,7 @@ GrSettings::GrSettings() :
                       &p->precipMixColors_,
                       &p->precipFreezingRainColors_,
                       &p->precipSnowColors_,
+                      &p->customProducts_,
                       &p->markersHail_,
                       &p->markersHailHundredths_,
                       &p->markersRotation_,
@@ -369,6 +372,11 @@ settings::SettingsVariable<std::string>& GrSettings::precip_freezing_rain_colors
 settings::SettingsVariable<std::string>& GrSettings::precip_snow_colors() const
 {
    return p->precipSnowColors_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::custom_products() const
+{
+   return p->customProducts_;
 }
 
 bool GrSettings::Shutdown()

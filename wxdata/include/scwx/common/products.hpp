@@ -2,6 +2,7 @@
 
 #include <scwx/util/iterator.hpp>
 
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -38,6 +39,8 @@ enum class Level2Product
    VilDensity,            // FORK: the same
    SevereHailProbability, // FORK: the same
    HailSize,              // FORK: the same
+   Custom,                // FORK: up to 16 that the user wrote, by slot
+   CustomLast = Custom + 15,
    Unknown
 };
 typedef util::Iterator<Level2Product,
@@ -77,6 +80,15 @@ const std::string& GetLevel2Name(Level2Product product);
 const std::string& GetLevel2Description(Level2Product product);
 const std::string& GetLevel2Palette(Level2Product product);
 Level2Product      GetLevel2Product(const std::string& name);
+
+// FORK: Products the user wrote. Each has a slot, named "USR1" and so on.
+inline constexpr std::size_t kCustomSlots_ =
+   static_cast<std::size_t>(Level2Product::CustomLast) -
+   static_cast<std::size_t>(Level2Product::Custom) + 1;
+
+/** Empty for any other product. */
+std::optional<std::size_t> GetCustomSlot(Level2Product product);
+Level2Product              GetCustomProduct(std::size_t slot);
 
 const std::string& GetLevel3CategoryName(Level3ProductCategory category);
 const std::string& GetLevel3CategoryDescription(Level3ProductCategory category);

@@ -84,6 +84,27 @@ static QString GetValueToolTip(const std::string& name)
    return (it != kToolTips_.cend()) ? QObject::tr(it->second) : QString {};
 }
 
+/** What the author wrote at the top of a custom product. */
+static QString GetComment(const std::string& text)
+{
+   QStringList lines {};
+   for (const QString& line : QString::fromStdString(text).split('\n'))
+   {
+      const QString trimmed = line.trimmed();
+      if (!trimmed.startsWith(QStringLiteral("//")))
+      {
+         break;
+      }
+      const QString comment = trimmed.mid(2).trimmed();
+      if (comment.isEmpty())
+      {
+         break;
+      }
+      lines.push_back(comment);
+   }
+   return lines.join(QLatin1Char {' '});
+}
+
 ProductPanel::ProductPanel(QWidget* parent) :
     QDockWidget(tr("Product / Tilt"), parent)
 {
@@ -180,6 +201,33 @@ ProductPanel::ProductPanel(QWidget* parent) :
    layout->addLayout(productLayout);
    layout->addSpacing(kSection_);
 
+   addHeading(tr("CUSTOM PRODUCTS"));
+   customLayout_ = new QGridLayout();
+   customLayout_->setSpacing(kSpacing_);
+   noCustomLabel_ = new QLabel(tr("None in the folder"), contents);
+   noCustomLabel_->setStyleSheet(
+      QStringLiteral("color: %1;").arg(color::kDisabled));
+   for (std::size_t slot = 0; slot < common::kCustomSlots_; ++slot)
+   {
+      QPushButton* button = MakeButton({}, contents);
+      button->setVisible(false);
+      customButtons_.push_back(button);
+      connect(button,
+              &QPushButton::clicked,
+              this,
+              [this, slot, button]()
+              {
+                 button->setChecked(false);
+                 if (customProductHandler_)
+                 {
+                    customProductHandler_(common::GetCustomProduct(slot));
+                 }
+              });
+   }
+   layout->addLayout(customLayout_);
+   layout->addWidget(noCustomLabel_);
+   layout->addSpacing(kSection_);
+
    addHeading(tr("TILT"));
    tiltLayout_ = new QGridLayout();
    tiltLayout_->setSpacing(kSpacing_);
@@ -209,9 +257,32 @@ void ProductPanel::SetProductHandler(
    productHandler_ = std::move(handler);
 }
 
+void ProductPanel::SetCustomProductHandler(
+   std::function<void(common::Level2Product)> handler)
+{
+   customProductHandler_ = std::move(handler);
+}
+
 void ProductPanel::SetTiltHandler(std::function<void(const Tilt&)> handler)
 {
    tiltHandler_ = std::move(handler);
+}
+
+static bool UsesTemperature(const map::MapWidget& map,
+                            const Product*        active,
+                            const CustomProducts& customProducts)
+{
+   if (active != nullptr)
+   {
+      return active->level2_ == common::Level2Product::SevereHailProbability ||
+             active->level2_ == common::Level2Product::HailSize;
+   }
+   const auto custom =
+      map.GetRadarProductGroup() == common::RadarProductGroup::Level2 ?
+         customProducts.Get(
+            common::GetLevel2Product(map.GetRadarProductName())) :
+         nullptr;
+   return custom != nullptr && custom->UsesTemperature();
 }
 
 void ProductPanel::Update(map::MapWidget* map)
@@ -229,8 +300,9 @@ void ProductPanel::Update(map::MapWidget* map)
                               QString {});
 
    QString sweepTime {};
-   if (view != nullptr &&
-       view->sweep_time() != std::chrono::system_clock::time_point {})
+   const bool hasSweep = map != nullptr && HasSweep(*map);
+   if (hasSweep && view->sweep_time() !=
+                      std::chrono::system_clock::time_point {})
    {
       sweepTime = QString::fromStdString(scwx::util::TimeString(
          view->sweep_time(),
@@ -249,7 +321,7 @@ void ProductPanel::Update(map::MapWidget* map)
          map->GetRadarProductGroup() == common::RadarProductGroup::Level2;
       productText = QStringLiteral("%1 (%2)").arg(
          active != nullptr ? QString {active->label_} :
-                             QString::fromStdString(map->GetRadarProductName()),
+                             QString::fromStdString(view->GetRadarProductLabel()),
          level2 ? QStringLiteral("L2") :
                   QStringLiteral("L3 ") +
                      QString::fromStdString(map->GetRadarProductName()));
@@ -264,9 +336,7 @@ void ProductPanel::Update(map::MapWidget* map)
                                           GetSweepTime(*map)) :
                         std::nullopt);
    UpdateFreezingLevel(
-      radarSite != nullptr && active != nullptr &&
-            (active->level2_ == common::Level2Product::SevereHailProbability ||
-             active->level2_ == common::Level2Product::HailSize) ?
+      radarSite != nullptr && UsesTemperature(*map, active, *customProducts_) ?
          freezingLevels_->Get(radarSite->id(),
                               {radarSite->latitude(), radarSite->longitude()},
                               GetSweepTime(*map)) :
@@ -275,7 +345,7 @@ void ProductPanel::Update(map::MapWidget* map)
    UpdatePrecipTypes(map, active);
 
    const std::optional<float> elevation =
-      (map != nullptr) ? map->GetElevation() : std::nullopt;
+      hasSweep ? map->GetElevation() : std::nullopt;
    set("Tilt",
        elevation.has_value() ?
           QStringLiteral("%1\u00b0").arg(*elevation, 0, 'f', 1) :
@@ -297,6 +367,8 @@ void ProductPanel::Update(map::MapWidget* map)
                         .arg(product.name_),
          product.description_));
    }
+
+   UpdateCustomProducts(map);
 
    UpdateTilts(map != nullptr ? GetTilts(*map) : std::vector<Tilt> {});
 
@@ -364,7 +436,8 @@ void ProductPanel::UpdateFreezingLevel(
 
    const QString source =
       !level.has_value() ?
-         tr("Shown while the panel has POSH or MEHS.") :
+         tr("Shown while the panel has POSH, MEHS or a custom product that uses "
+            "it.") :
       level->source_ == Source::Hand ?
          tr("Set by hand in Algorithms, Environment Settings.") :
       level->source_ == Source::Radar ?
@@ -396,6 +469,53 @@ void ProductPanel::UpdatePrecipTypes(const map::MapWidget* map,
                               tr("only for L2");
    }
    values_.at("Type")->setText(text.isEmpty() ? kEmpty_ : text);
+}
+
+void ProductPanel::UpdateCustomProducts(const map::MapWidget* map)
+{
+   const bool available = CanShowCustomProducts(map);
+   const auto active =
+      map != nullptr &&
+            map->GetRadarProductGroup() == common::RadarProductGroup::Level2 ?
+         common::GetLevel2Product(map->GetRadarProductName()) :
+         common::Level2Product::Unknown;
+
+   // In the order of their files, with only the used buttons
+   std::vector<bool> used(customButtons_.size(), false);
+   int               index = 0;
+   for (const CustomProducts::Entry& entry : customProducts_->GetAll())
+   {
+      if (!entry.slot_.has_value())
+      {
+         continue;
+      }
+      QPushButton*  button = customButtons_.at(*entry.slot_);
+      const QString file   = QString::fromStdString(entry.file_);
+      const bool    works  = entry.product_ != nullptr;
+
+      used.at(*entry.slot_) = true;
+      customLayout_->addWidget(button, index / kColumns_, index % kColumns_);
+      ++index;
+
+      button->setText(works ? QString::fromStdString(entry.product_->name()) :
+                              file.section(QLatin1Char {'.'}, 0, 0));
+      button->setEnabled(works && available);
+      button->setChecked(common::GetCustomProduct(*entry.slot_) == active);
+      button->setToolTip(MakeToolTip(
+         file,
+         !works     ? QString::fromStdString(entry.error_) :
+         !available ? tr("This radar has no Level 2 data") :
+                      GetComment(entry.text_)));
+      button->setVisible(true);
+   }
+   for (std::size_t slot = 0; slot < customButtons_.size(); ++slot)
+   {
+      if (!used.at(slot))
+      {
+         customButtons_.at(slot)->setVisible(false);
+      }
+   }
+   noCustomLabel_->setVisible(index == 0);
 }
 
 void ProductPanel::UpdateTilts(const std::vector<Tilt>& tilts)

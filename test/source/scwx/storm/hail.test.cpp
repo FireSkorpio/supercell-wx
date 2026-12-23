@@ -155,6 +155,10 @@ TEST(Hail, VilDensity)
 namespace
 {
 
+// Private to this file, as other tests have classes of the same name
+namespace
+{
+
 class FakeReflectivity : public GenericRadarData::MomentDataBlock
 {
 public:
@@ -217,6 +221,8 @@ private:
    float                            azimuth_;
    std::shared_ptr<MomentDataBlock> block_;
 };
+
+} // namespace
 
 } // namespace
 
