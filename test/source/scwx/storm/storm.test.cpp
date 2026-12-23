@@ -234,6 +234,39 @@ TEST(StormCellsTest, RealRotationAndHailProducts)
    EXPECT_FALSE(Find(cells, "ZZ")->hail_.has_value());
 }
 
+TEST(StormCellsTest, RealTornadoSignature)
+{
+   const auto message = LoadMessage<wsr88d::rpg::GraphicProductMessage>(
+      "KLSX_SDUS63_NTVLSX_202112110238");
+   ASSERT_NE(message, nullptr);
+
+   const auto signatures = GetTornadoSignatures(*message, kRadar_);
+   ASSERT_EQ(signatures.size(), 1u);
+
+   const TornadoSignature& tvs = signatures[0];
+   EXPECT_EQ(tvs.stormId_, "M9");
+   EXPECT_FALSE(tvs.elevated_);
+   EXPECT_EQ(tvs.averageKnots_, 38);
+   EXPECT_EQ(tvs.lowLevelKnots_, 40);
+   EXPECT_EQ(tvs.maxKnots_, 78);
+
+   const common::Coordinate place = MoveAlong(kRadar_, 76, 40 * 1.150779);
+   EXPECT_NEAR(tvs.position_.latitude_, place.latitude_, 0.001);
+   EXPECT_NEAR(tvs.position_.longitude_, place.longitude_, 0.001);
+}
+
+TEST(StormCellsTest, RealRotationWithoutStorms)
+{
+   const auto message = LoadMessage<wsr88d::rpg::GraphicProductMessage>(
+      "KLSX_SDUS33_NMDLSX_202112110152");
+   ASSERT_NE(message, nullptr);
+
+   const auto rotations = GetRotations(*message, kRadar_);
+   // Storm H3 has two of them
+   EXPECT_EQ(std::ranges::count(rotations, "H3", &Rotation::stormId_), 2);
+   EXPECT_EQ(std::ranges::count(rotations, true, &Rotation::tvs_), 0);
+}
+
 static TownList MakeTowns()
 {
    std::istringstream is {"OK,36.0000,-97.0000,5000,Middleton\n"
