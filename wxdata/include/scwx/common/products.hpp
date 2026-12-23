@@ -32,11 +32,12 @@ enum class Level2Product
    CorrelationCoefficient,
    ClutterFilterPowerRemoved,
    StormRelativeVelocity, // FORK: worked out from Velocity
+   NormalizedRotation,    // FORK: worked out from Velocity
    Unknown
 };
 typedef util::Iterator<Level2Product,
                        Level2Product::Reflectivity,
-                       Level2Product::StormRelativeVelocity> // FORK
+                       Level2Product::NormalizedRotation> // FORK
    Level2ProductIterator;
 
 enum class Level3ProductCategory
