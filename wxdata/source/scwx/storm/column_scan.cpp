@@ -1,3 +1,5 @@
+#include "column_sweep.hpp"
+
 #include <scwx/storm/column_scan.hpp>
 
 #include <algorithm>
@@ -33,112 +35,6 @@ static constexpr std::size_t kSavedVolumes_ = 3;
 
 namespace
 {
-
-class ColumnBlock : public GenericRadarData::MomentDataBlock
-{
-public:
-   explicit ColumnBlock(std::vector<std::uint16_t> levels, float scale) :
-       levels_ {std::move(levels)}, scale_ {scale}
-   {
-   }
-
-   [[nodiscard]] std::uint16_t number_of_data_moment_gates() const override
-   {
-      return static_cast<std::uint16_t>(levels_.size());
-   }
-   [[nodiscard]] units::kilometers<float> data_moment_range() const override
-   {
-      // Of the middle of the first gate
-      static constexpr float kFirst_ = 0.125f;
-      return units::kilometers<float> {kFirst_};
-   }
-   [[nodiscard]] std::int16_t data_moment_range_raw() const override
-   {
-      return static_cast<std::int16_t>(TiltGrid::kGateMeters_ / 2.0);
-   }
-   [[nodiscard]] units::kilometers<float>
-   data_moment_range_sample_interval() const override
-   {
-      static constexpr float kInterval_ = 0.25f;
-      return units::kilometers<float> {kInterval_};
-   }
-   [[nodiscard]] std::uint16_t
-   data_moment_range_sample_interval_raw() const override
-   {
-      return static_cast<std::uint16_t>(TiltGrid::kGateMeters_);
-   }
-   [[nodiscard]] std::int16_t snr_threshold_raw() const override { return 0; }
-   [[nodiscard]] std::uint8_t data_word_size() const override
-   {
-      static constexpr std::uint8_t kWordSize_ = 16;
-      return kWordSize_;
-   }
-   [[nodiscard]] float       scale() const override { return scale_; }
-   [[nodiscard]] float       offset() const override { return kOffset_; }
-   [[nodiscard]] const void* data_moments() const override
-   {
-      return levels_.data();
-   }
-
-private:
-   std::vector<std::uint16_t> levels_;
-   float                      scale_;
-};
-
-class ColumnRadial : public GenericRadarData
-{
-public:
-   explicit ColumnRadial(const GenericRadarData&          first,
-                         std::uint16_t                    number,
-                         std::shared_ptr<MomentDataBlock> block) :
-       time_ {first.collection_time()},
-       date_ {first.modified_julian_date()},
-       pattern_ {first.volume_coverage_pattern_number()},
-       number_ {number},
-       block_ {std::move(block)}
-   {
-   }
-
-   [[nodiscard]] std::uint32_t collection_time() const override
-   {
-      return time_;
-   }
-   [[nodiscard]] std::uint16_t modified_julian_date() const override
-   {
-      return date_;
-   }
-   [[nodiscard]] units::degrees<float> azimuth_angle() const override
-   {
-      static constexpr float kMiddle_ = 0.5f;
-      return units::degrees<float> {
-         (static_cast<float>(number_) + kMiddle_) /
-         static_cast<float>(TiltGrid::kRadialsDegree_)};
-   }
-   [[nodiscard]] std::uint16_t azimuth_number() const override
-   {
-      return static_cast<std::uint16_t>(number_ + 1u);
-   }
-   [[nodiscard]] std::uint16_t elevation_number() const override { return 1; }
-   [[nodiscard]] std::uint16_t volume_coverage_pattern_number() const override
-   {
-      return pattern_;
-   }
-   [[nodiscard]] std::shared_ptr<MomentDataBlock>
-   moment_data_block(DataBlockType type) const override
-   {
-      return type == DataBlockType::MomentRef ? block_ : nullptr;
-   }
-
-   // Made from messages that were already read
-   bool Parse(std::istream& /*is*/) override { return false; }
-
-private:
-   std::uint32_t                    time_;
-   std::uint16_t                    date_;
-   std::uint16_t                    pattern_;
-   std::uint16_t                    number_;
-   std::shared_ptr<MomentDataBlock> block_;
-};
 
 using WeakVolume =
    std::vector<std::pair<float, std::weak_ptr<ElevationScan>>>;
@@ -423,7 +319,8 @@ static std::shared_ptr<ElevationScan> MakeScan(const GenericRadarData& first,
          std::make_shared<ColumnRadial>(
             first,
             number,
-            std::make_shared<ColumnBlock>(std::move(levels), scale)));
+            std::make_shared<ColumnBlock>(
+               std::move(levels), scale, kOffset_)));
    }
    return result;
 }
