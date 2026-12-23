@@ -117,6 +117,9 @@ public:
    // Key that copies the storm update. Read at startup.
    [[nodiscard]] settings::SettingsVariable<std::string>&
    storm_update_key() const;
+   // Key that turns the distance tool on and off. Read at startup.
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   distance_key() const;
 
    bool Shutdown();
 

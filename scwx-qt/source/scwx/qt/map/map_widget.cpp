@@ -2,6 +2,7 @@
 #include <scwx/qt/map/map_widget.hpp>
 #include <scwx/qt/gl/gl.hpp>
 #include <scwx/qt/grui/gr_chaser_layer.hpp> // FORK
+#include <scwx/qt/grui/gr_distance_layer.hpp> // FORK
 #include <scwx/qt/grui/gr_report_layer.hpp> // FORK
 #include <scwx/qt/grui/gr_storm_layer.hpp>  // FORK
 #include <scwx/qt/manager/font_manager.hpp>
@@ -1704,7 +1705,7 @@ void MapWidgetImpl::AddLayers()
                        [this](MapAnnotationTool /*tool*/)
                        { UpdateAnnotationCursor(); });
    }
-   // FORK: storms, chasers and reports, above the radar and warnings
+   // FORK: storms, chasers, reports and the distance line, above the radar and warnings
    AddLayer(grui::ReportLayer::kLayerId_,
             std::make_shared<grui::ReportLayer>(glContext_),
             "");
@@ -1713,6 +1714,9 @@ void MapWidgetImpl::AddLayers()
             "");
    AddLayer(grui::ChaserLayer::kLayerId_,
             std::make_shared<grui::ChaserLayer>(glContext_),
+            "");
+   AddLayer(grui::DistanceLayer::kLayerId_,
+            std::make_shared<grui::DistanceLayer>(glContext_),
             "");
    AddLayer("scwx.map.annotations", annotationLayer_, "");
    UpdateAnnotationCursor();

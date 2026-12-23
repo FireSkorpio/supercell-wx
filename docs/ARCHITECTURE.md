@@ -136,6 +136,12 @@ the window is open or a storm is selected. The first two have no Qt in them and 
 2. `grui/gr_report_manager.cpp` keeps them for the live time or a past one, and `grui/gr_report_layer.cpp`
    draws them. Reports from Spotter Network are drawn with the chasers.
 
+## Distance tool
+
+`grui/gr_distance_tool.cpp` holds the one line that every panel shows. `grui/gr_distance_layer.cpp` draws it and
+takes the mouse of its panel with an event filter while the tool is on, so `map_widget.cpp` only adds the layer.
+Upstream's own drawing panel can measure too, but only distance, one panel at a time and without showing it live.
+
 ## Velocity and storm motion
 
 1. `wxdata/.../storm/velocity.cpp` reads velocity out of a sweep, dealiases it and takes a motion out.
