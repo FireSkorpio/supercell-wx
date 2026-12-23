@@ -2,6 +2,7 @@
 #include <scwx/outlook/climate_outlook.hpp>
 #include <scwx/outlook/geo_shapes.hpp>
 #include <scwx/outlook/rain_outlook.hpp>
+#include <scwx/outlook/tropics.hpp>
 #include <scwx/util/logger.hpp>
 #include <scwx/util/time.hpp>
 
@@ -9,6 +10,8 @@
 #include <array>
 
 #include <boost/algorithm/string/case_conv.hpp>
+#include <boost/algorithm/string/classification.hpp>
+#include <boost/algorithm/string/split.hpp>
 #include <boost/algorithm/string/trim.hpp>
 #include <fmt/chrono.h>
 #include <fmt/format.h>
@@ -306,6 +309,20 @@ static std::vector<Product> MakeProducts()
                           .textId_ = "QPFERD"});
    }
 
+   const auto addTropics =
+      [&](const std::string& id, Hazard hazard, const std::string& name)
+   {
+      products.push_back({.id_     = id,
+                          .center_ = Center::Nhc,
+                          .hazard_ = hazard,
+                          .period_ = "Tropics",
+                          .name_   = name,
+                          .textId_ = "TWOAT,TWOEP"});
+   };
+   addTropics("nhctrack", Hazard::StormTrack, "Storm tracks");
+   addTropics("nhcwind", Hazard::StormWind, "Wind fields");
+   addTropics("nhcgenesis", Hazard::StormGenesis, "Next 7 days");
+
    const auto addClimate = [&](const std::string& id,
                                const std::string& period,
                                const std::string& textId,
@@ -394,6 +411,10 @@ std::optional<Outlook> DownloadOutlook(const Product&           product,
    {
       return DownloadWpcOutlook(product, running);
    }
+   if (product.center_ == Center::Nhc)
+   {
+      return DownloadTropics(product, running);
+   }
    if (product.center_ == Center::Cpc)
    {
       return DownloadCpcOutlook(product, running);
@@ -451,6 +472,10 @@ std::optional<Outlook> DownloadPastOutlook(const Product&           product,
    {
       return DownloadPastWpcOutlook(product, time, running);
    }
+   if (product.center_ == Center::Nhc)
+   {
+      return DownloadPastTropics(product, time, running);
+   }
    if (!HasArchive(product))
    {
       return std::nullopt;
@@ -483,9 +508,10 @@ std::optional<Outlook> DownloadPastOutlook(const Product&           product,
    return Outlook {};
 }
 
-std::optional<std::string> DownloadText(const std::string&       textId,
-                                        TimePoint                time,
-                                        const std::atomic<bool>& running)
+static std::optional<std::string>
+DownloadOneText(const std::string&       textId,
+                TimePoint                time,
+                const std::atomic<bool>& running)
 {
    // The longest between two of the same kind is a month
    static constexpr auto kLongest_ = std::chrono::days {35};
@@ -514,6 +540,33 @@ std::optional<std::string> DownloadText(const std::string&       textId,
    return text;
 }
 
+std::optional<std::string> DownloadText(const std::string&       textId,
+                                        TimePoint                time,
+                                        const std::atomic<bool>& running)
+{
+   std::vector<std::string> ids {};
+   boost::algorithm::split(ids, textId, boost::algorithm::is_any_of(","));
+   if (ids.size() == 1)
+   {
+      return DownloadOneText(textId, time, running);
+   }
+
+   std::string all {};
+   for (const std::string& id : ids)
+   {
+      const auto text = DownloadOneText(id, time, running);
+      if (!text.has_value())
+      {
+         return std::nullopt;
+      }
+      if (!text->starts_with("ERROR")) // "Could not Find"
+      {
+         all += (all.empty() ? "" : "\n\n\n") + *text;
+      }
+   }
+   return all.empty() ? "There is no text for this one." : all;
+}
+
 AreasAt FindAreas(const Outlook& outlook, const common::Coordinate& position)
 {
    AreasAt found {};
@@ -521,7 +574,10 @@ AreasAt FindAreas(const Outlook& outlook, const common::Coordinate& position)
    {
       if (std::ranges::any_of(area.shapes_,
                               [&](const Shape& shape)
-                              { return IsInside(shape, position); }))
+                              {
+                                 return shape.type_ == ShapeType::Polygon &&
+                                        IsInside(shape, position);
+                              }))
       {
          (area.hatch_ > 0 ? found.hatched_ : found.area_) = &area;
       }

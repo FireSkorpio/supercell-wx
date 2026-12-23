@@ -50,8 +50,26 @@ static bool IsHole(const Ring& ring)
    return area < 0.0;
 }
 
-static std::vector<Shape> ReadPolygon(Bytes record)
+static bool IsOnEarth(double latitude, double longitude)
 {
+   return std::abs(latitude) <= 90.0 && std::abs(longitude) <= 360.0;
+}
+
+static std::vector<Shape> ReadPoint(Bytes record)
+{
+   const auto longitude = Read<double>(record, 4, std::endian::little);
+   const auto latitude  = Read<double>(record, 12, std::endian::little);
+   if (record.size() < 20 || !IsOnEarth(latitude, longitude))
+   {
+      return {};
+   }
+   return {{.type_ = ShapeType::Point, .rings_ = {{{latitude, longitude}}}}};
+}
+
+static std::vector<Shape> ReadShape(Bytes record)
+{
+   static constexpr std::int32_t kPoint_      = 1;
+   static constexpr std::int32_t kLine_       = 3;
    static constexpr std::int32_t kPolygon_    = 5;
    static constexpr std::size_t  kPartCount_  = 36;
    static constexpr std::size_t  kPointCount_ = 40;
@@ -60,7 +78,12 @@ static std::vector<Shape> ReadPolygon(Bytes record)
    static constexpr std::size_t  kFewest_     = 4;
 
    std::vector<Shape> shapes {};
-   if (Read<std::int32_t>(record, 0, std::endian::little) != kPolygon_)
+   const auto type = Read<std::int32_t>(record, 0, std::endian::little);
+   if (type == kPoint_)
+   {
+      return ReadPoint(record);
+   }
+   if (type != kLine_ && type != kPolygon_)
    {
       return shapes; // Nothing at all, for a map without a risk
    }
@@ -97,10 +120,19 @@ static std::vector<Shape> ReadPolygon(Bytes record)
             Read<double>(record, offset, std::endian::little);
          const auto latitude =
             Read<double>(record, offset + sizeof(double), std::endian::little);
-         if (std::abs(latitude) <= 90.0 && std::abs(longitude) <= 360.0)
+         if (IsOnEarth(latitude, longitude))
          {
             ring.emplace_back(latitude, longitude);
          }
+      }
+      if (type == kLine_)
+      {
+         if (ring.size() > 1)
+         {
+            shapes.push_back(
+               {.type_ = ShapeType::Line, .rings_ = {std::move(ring)}});
+         }
+         continue;
       }
       if (ring.size() < kFewest_)
       {
@@ -127,6 +159,12 @@ static std::vector<Shape> ReadPolygon(Bytes record)
       {
          outside->rings_.push_back(std::move(hole));
       }
+      else
+      {
+         // Not a hole then. The hurricane center does not mind the direction.
+         shapes.push_back(
+            {.type_ = ShapeType::Polygon, .rings_ = {std::move(hole)}});
+      }
    }
    return shapes;
 }
@@ -147,7 +185,7 @@ static std::vector<std::vector<Shape>> ReadShapes(Bytes file)
          2;
       offset += kRecordHeader_;
       shapes.push_back(
-         ReadPolygon(file.subspan(offset, std::min(length, file.size() - offset))));
+         ReadShape(file.subspan(offset, std::min(length, file.size() - offset))));
       offset += length;
    }
    return shapes;
@@ -219,8 +257,11 @@ static std::vector<boost::json::object> ReadTable(Bytes file)
    return rows;
 }
 
-std::optional<std::vector<Feature>> ReadZippedShapefile(const std::string& zip)
+std::optional<std::map<std::string, std::vector<Feature>>>
+ReadZippedShapefiles(const std::string& zip)
 {
+   static const std::string kShapes_ {".shp"};
+
    std::istringstream   stream {zip};
    zip::ZipStreamReader reader {stream};
    if (!reader.IsOpen())
@@ -228,35 +269,46 @@ std::optional<std::vector<Feature>> ReadZippedShapefile(const std::string& zip)
       return std::nullopt;
    }
 
-   std::vector<std::uint8_t> shapeFile {};
-   std::vector<std::uint8_t> tableFile {};
+   std::map<std::string, std::vector<Feature>> files {};
    for (const std::string& name : reader.ListFiles())
    {
-      if (name.ends_with(".shp"))
+      if (!name.ends_with(kShapes_))
       {
-         reader.ReadFile(name, shapeFile);
+         continue;
       }
-      else if (name.ends_with(".dbf"))
+      const std::string base = name.substr(0, name.size() - kShapes_.size());
+
+      std::vector<std::uint8_t> shapeFile {};
+      std::vector<std::uint8_t> tableFile {};
+      reader.ReadFile(name, shapeFile);
+      reader.ReadFile(base + ".dbf", tableFile);
+
+      auto shapes = ReadShapes(shapeFile);
+      auto rows   = ReadTable(tableFile);
+      if (shapes.size() != rows.size())
       {
-         reader.ReadFile(name, tableFile);
+         logger_->warn("{} shapes and {} rows", shapes.size(), rows.size());
+         return std::nullopt;
+      }
+
+      std::vector<Feature>& features = files[base];
+      for (std::size_t i = 0; i < rows.size(); ++i)
+      {
+         features.push_back({.properties_ = std::move(rows[i]),
+                             .shapes_     = std::move(shapes[i])});
       }
    }
+   return files;
+}
 
-   auto shapes = ReadShapes(shapeFile);
-   auto rows   = ReadTable(tableFile);
-   if (rows.empty() || shapes.size() != rows.size())
+std::optional<std::vector<Feature>> ReadZippedShapefile(const std::string& zip)
+{
+   auto files = ReadZippedShapefiles(zip);
+   if (!files.has_value() || files->empty() || files->begin()->second.empty())
    {
-      logger_->warn("{} shapes and {} rows", shapes.size(), rows.size());
       return std::nullopt;
    }
-
-   std::vector<Feature> features {};
-   for (std::size_t i = 0; i < rows.size(); ++i)
-   {
-      features.push_back({.properties_ = std::move(rows[i]),
-                          .shapes_     = std::move(shapes[i])});
-   }
-   return features;
+   return std::move(files->begin()->second);
 }
 
 } // namespace scwx::outlook

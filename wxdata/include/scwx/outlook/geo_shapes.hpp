@@ -23,10 +23,14 @@ std::optional<std::vector<Feature>> ParseFeatures(std::string_view text);
 std::string GetText(const boost::json::object& properties,
                     std::string_view           key);
 
-/** Downloads a page. Empty optional when it did not work. */
+/**
+ * Downloads a page. Empty optional when it did not work. missing is set when the
+ * server says that there is no such page, which is not a failure.
+ */
 std::optional<std::string>
 Download(const std::string&                                      url,
          const std::vector<std::pair<std::string, std::string>>& parameters,
-         const std::atomic<bool>&                                running);
+         const std::atomic<bool>&                                running,
+         bool* missing = nullptr);
 
 } // namespace scwx::outlook
