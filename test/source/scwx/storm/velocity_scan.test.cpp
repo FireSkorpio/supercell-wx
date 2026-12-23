@@ -15,6 +15,10 @@ using wsr88d::rda::GenericRadarData;
 static constexpr float kOriginalScale_  = 2.0f;
 static constexpr float kOriginalOffset_ = 129.0f;
 
+// Private to this file, as other tests have classes of the same name
+namespace
+{
+
 class FakeBlock : public GenericRadarData::MomentDataBlock
 {
 public:
@@ -77,6 +81,8 @@ private:
    float                            azimuth_;
    std::shared_ptr<MomentDataBlock> velocity_;
 };
+
+} // namespace
 
 /** Four directions with: nothing, range folded, still air, the fastest. */
 static std::shared_ptr<ElevationScan> MakeFakeScan()

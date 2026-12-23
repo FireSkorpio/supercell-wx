@@ -20,6 +20,10 @@ static constexpr float       kScale_  = 100.0f;
 static constexpr float       kOffset_ = 4000.0f;
 static constexpr std::size_t kGates_  = 1000;
 
+// Private to this file, as other tests have classes of the same name
+namespace
+{
+
 class FakeBlock : public GenericRadarData::MomentDataBlock
 {
 public:
@@ -94,6 +98,8 @@ private:
    float                                                     azimuth_;
    std::map<DataBlockType, std::shared_ptr<MomentDataBlock>> blocks_ {};
 };
+
+} // namespace
 
 /** The same in every direction. */
 static std::shared_ptr<ElevationScan> MakeScan(const Moments& moments)
