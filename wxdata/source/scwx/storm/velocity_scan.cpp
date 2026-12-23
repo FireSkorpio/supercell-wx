@@ -1,3 +1,5 @@
+#include "changed_moment.hpp"
+
 #include <scwx/storm/velocity_scan.hpp>
 #include <scwx/storm/rotation.hpp>
 #include <scwx/storm/velocity.hpp>
@@ -31,110 +33,6 @@ static constexpr std::size_t kSavedSweeps_ = 3;
 
 namespace
 {
-
-class VelocityBlock : public GenericRadarData::MomentDataBlock
-{
-public:
-   explicit VelocityBlock(
-      std::shared_ptr<GenericRadarData::MomentDataBlock> original,
-      std::vector<std::uint16_t>                         levels,
-      float                                              scale) :
-       original_ {std::move(original)},
-       levels_ {std::move(levels)},
-       scale_ {scale}
-   {
-   }
-
-   [[nodiscard]] std::uint16_t number_of_data_moment_gates() const override
-   {
-      return static_cast<std::uint16_t>(levels_.size());
-   }
-   [[nodiscard]] units::kilometers<float> data_moment_range() const override
-   {
-      return original_->data_moment_range();
-   }
-   [[nodiscard]] std::int16_t data_moment_range_raw() const override
-   {
-      return original_->data_moment_range_raw();
-   }
-   [[nodiscard]] units::kilometers<float>
-   data_moment_range_sample_interval() const override
-   {
-      return original_->data_moment_range_sample_interval();
-   }
-   [[nodiscard]] std::uint16_t
-   data_moment_range_sample_interval_raw() const override
-   {
-      return original_->data_moment_range_sample_interval_raw();
-   }
-   // Views hide levels below this. It is meant for the original levels.
-   [[nodiscard]] std::int16_t snr_threshold_raw() const override { return 0; }
-   [[nodiscard]] std::uint8_t data_word_size() const override
-   {
-      static constexpr std::uint8_t kWordSize_ = 16;
-      return kWordSize_;
-   }
-   [[nodiscard]] float       scale() const override { return scale_; }
-   [[nodiscard]] float       offset() const override { return kOffset_; }
-   [[nodiscard]] const void* data_moments() const override
-   {
-      return levels_.data();
-   }
-
-private:
-   std::shared_ptr<GenericRadarData::MomentDataBlock> original_;
-   std::vector<std::uint16_t>                         levels_;
-   float                                              scale_;
-};
-
-class VelocityRadial : public GenericRadarData
-{
-public:
-   explicit VelocityRadial(std::shared_ptr<GenericRadarData> original,
-                           std::shared_ptr<MomentDataBlock>  velocity) :
-       original_ {std::move(original)}, velocity_ {std::move(velocity)}
-   {
-   }
-
-   [[nodiscard]] std::uint32_t collection_time() const override
-   {
-      return original_->collection_time();
-   }
-   [[nodiscard]] std::uint16_t modified_julian_date() const override
-   {
-      return original_->modified_julian_date();
-   }
-   [[nodiscard]] units::degrees<float> azimuth_angle() const override
-   {
-      return original_->azimuth_angle();
-   }
-   [[nodiscard]] std::uint16_t azimuth_number() const override
-   {
-      return original_->azimuth_number();
-   }
-   [[nodiscard]] std::uint16_t elevation_number() const override
-   {
-      return original_->elevation_number();
-   }
-   [[nodiscard]] std::uint16_t volume_coverage_pattern_number() const override
-   {
-      return original_->volume_coverage_pattern_number();
-   }
-   [[nodiscard]] std::shared_ptr<MomentDataBlock>
-   moment_data_block(DataBlockType type) const override
-   {
-      return type == DataBlockType::MomentVel ?
-                velocity_ :
-                original_->moment_data_block(type);
-   }
-
-   // Made from a message that was already read
-   bool Parse(std::istream& /*is*/) override { return false; }
-
-private:
-   std::shared_ptr<GenericRadarData> original_;
-   std::shared_ptr<MomentDataBlock>  velocity_;
-};
 
 struct SavedSweep
 {
@@ -203,10 +101,11 @@ static std::shared_ptr<ElevationScan> MakeScan(const ElevationScan& scan,
       }
 
       result->emplace(index,
-                      std::make_shared<VelocityRadial>(
+                      std::make_shared<ChangedRadial>(
                          radial,
-                         std::make_shared<VelocityBlock>(
-                            moment, std::move(levels), scale)));
+                         DataBlockType::MomentVel,
+                         std::make_shared<ChangedBlock>(
+                            moment, std::move(levels), scale, kOffset_)));
    }
 
    return result;

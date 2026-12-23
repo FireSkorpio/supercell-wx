@@ -61,6 +61,7 @@ set(SRC_QT_GRUI_TESTS source/scwx/qt/grui/gr_distance_tool.test.cpp
                       source/scwx/qt/grui/gr_panel_link.test.cpp) # FORK
 set(SRC_SPOTTER_TESTS source/scwx/spotter/spotter.test.cpp) # FORK
 set(SRC_STORM_TESTS source/scwx/storm/hail.test.cpp
+                    source/scwx/storm/precip_type.test.cpp
                     source/scwx/storm/storm.test.cpp
                     source/scwx/storm/velocity.test.cpp
                     source/scwx/storm/velocity_scan.test.cpp
