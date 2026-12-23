@@ -7,8 +7,11 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 
 #include <QCheckBox>
+#include <QComboBox>
+#include <QDateTime>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -19,6 +22,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSplitter>
+#include <QTimeZone>
 #include <QToolTip>
 #include <QVBoxLayout>
 
@@ -108,7 +112,9 @@ public:
    using Bulletin = std::shared_ptr<const outlook::Bulletin>;
 
    void Build();
-   QLayout* BuildButtons();
+   void BuildButtons(QVBoxLayout* layout);
+   QPushButton* MakeButton(const outlook::Product& product, const QString& text);
+   void SelectSeason(outlook::Hazard hazard, int season);
    void Update();
    void UpdateInfo();
    void UpdateLegend();
@@ -125,6 +131,9 @@ public:
 
    OutlookMap*                         map_ {nullptr};
    std::map<std::string, QPushButton*> buttons_ {};
+   QComboBox*                          seasonBox_ {nullptr};
+   QPushButton* seasonTemperatureButton_ {nullptr};
+   QPushButton* seasonPrecipitationButton_ {nullptr};
    QCheckBox*                          bulletinsBox_ {nullptr};
    QLabel*                             infoLabel_ {nullptr};
    QWidget*                            legend_ {nullptr};
@@ -184,39 +193,177 @@ void OutlookPage::hideEvent(QHideEvent* event)
    p->manager_->SetPageOpen(false);
 }
 
-QLayout* OutlookPage::Impl::BuildButtons()
+static QLabel* MakeTitle(const QString& text)
 {
-   auto* grid = new QGridLayout();
-   grid->setSpacing(4);
-   grid->setColumnStretch(0, 0);
+   auto* label = new QLabel(text);
+   label->setStyleSheet(QStringLiteral("color: %1; font-weight: 600; "
+                                       "font-size: 11px; letter-spacing: 1px;")
+                           .arg(color::kMuted));
+   return label;
+}
 
-   std::string period {};
-   int         row    = -1;
-   int         column = 0;
+QPushButton* OutlookPage::Impl::MakeButton(const outlook::Product& product,
+                                           const QString&          text)
+{
+   auto* button = new QPushButton(text);
+   button->setCheckable(true);
+   button->setFocusPolicy(Qt::NoFocus);
+   button->setStyleSheet(kButtonStyle_);
+   button->setToolTip(QStringLiteral("%1, %2").arg(
+      QString::fromStdString(product.period_),
+      QString::fromStdString(product.name_).toLower()));
+   return button;
+}
+
+void OutlookPage::Impl::BuildButtons(QVBoxLayout* layout)
+{
+   QGridLayout* grid   = nullptr;
+   int          row    = -1;
+   int          column = 0;
+
+   const auto addGrid = [&](const QString& title)
+   {
+      layout->addWidget(MakeTitle(title));
+      grid = new QGridLayout();
+      grid->setSpacing(4);
+      layout->addLayout(grid);
+      row = -1;
+   };
+   const auto addRow = [&](const QString& name)
+   {
+      static constexpr int kLabelWidth_ = 72;
+
+      auto* label = new QLabel(name);
+      label->setStyleSheet(QStringLiteral("color: %1;").arg(color::kMuted));
+      label->setMinimumWidth(kLabelWidth_);
+      grid->addWidget(label, ++row, 0);
+      column = 1;
+   };
+
+   // Each row has its own number of buttons, so they share these columns
+   static constexpr int kColumns_ = 60;
+   const auto addButton = [&](const outlook::Product& product,
+                              const QString&          text,
+                              int                     buttonsInRow)
+   {
+      auto*     button = MakeButton(product, text);
+      const int span   = kColumns_ / buttonsInRow;
+      grid->addWidget(button, row, column, 1, span);
+      column += span;
+      return button;
+   };
+
+   static constexpr int kFirstLaterDay_ = 4;
+
+   std::optional<outlook::Center> center {};
+   std::string                    period {};
    for (const outlook::Product& product : outlook::GetProducts())
    {
-      if (product.period_ != period)
+      if (product.season_ > 1)
       {
-         period = product.period_;
-         column = 1;
-         ++row;
-         auto* label = new QLabel(QString::fromStdString(period));
-         label->setStyleSheet(
-            QStringLiteral("color: %1;").arg(color::kMuted));
-         grid->addWidget(label, row, 0);
+         continue; // One pair of buttons, and a list to choose from
       }
-      auto* button = new QPushButton(QString::fromStdString(product.name_));
-      button->setCheckable(true);
-      button->setFocusPolicy(Qt::NoFocus);
-      button->setStyleSheet(kButtonStyle_);
+      if (product.center_ != center)
+      {
+         center = product.center_;
+         period.clear();
+         addGrid(product.center_ == outlook::Center::Spc ?
+                    tr("SEVERE STORMS (SPC)") :
+                 product.center_ == outlook::Center::Wpc ?
+                    tr("EXCESSIVE RAIN (WPC)") :
+                    tr("CLIMATE (CPC)"));
+      }
+
+      const QString name   = QString::fromStdString(product.name_);
+      const QString day    = QString::number(product.day_);
+      QPushButton*  button = nullptr;
+      if (product.center_ == outlook::Center::Wpc)
+      {
+         static constexpr int kDays_ = 5;
+         if (period.empty())
+         {
+            addRow(tr("Days 1-5"));
+         }
+         button = addButton(product, day, kDays_);
+      }
+      else if (product.center_ == outlook::Center::Spc &&
+               product.day_ >= kFirstLaterDay_)
+      {
+         static constexpr int kDays_ = 5;
+         if (product.day_ == kFirstLaterDay_)
+         {
+            addRow(tr("Days 4-8"));
+         }
+         button = addButton(product, day, kDays_);
+      }
+      else
+      {
+         if (product.period_ != period)
+         {
+            addRow(QString::fromStdString(product.period_));
+         }
+         button = addButton(product,
+                            name,
+                            product.center_ == outlook::Center::Cpc ||
+                                  product.day_ == 3 ?
+                               2 :
+                               4);
+      }
+      period = product.period_;
+
+      if (product.season_ == 0)
+      {
+         connect(button,
+                 &QPushButton::clicked,
+                 self_,
+                 [this, id = product.id_]() { manager_->SelectProduct(id); });
+         buttons_.emplace(product.id_, button);
+         continue;
+      }
+
+      auto& seasonButton = product.hazard_ == outlook::Hazard::Temperature ?
+                              seasonTemperatureButton_ :
+                              seasonPrecipitationButton_;
+      seasonButton       = button;
       connect(button,
               &QPushButton::clicked,
               self_,
-              [this, id = product.id_]() { manager_->SelectProduct(id); });
-      grid->addWidget(button, row, column++);
-      buttons_.emplace(product.id_, button);
+              [this, hazard = product.hazard_]()
+              { SelectSeason(hazard, seasonBox_->currentIndex() + 1); });
    }
-   return grid;
+
+   seasonBox_ = new QComboBox();
+   seasonBox_->setFocusPolicy(Qt::NoFocus);
+   seasonBox_->addItem(tr("The next 3 months"));
+   seasonBox_->addItem(tr("1 month later"));
+   static constexpr int kSeasons_ = 13;
+   for (int later = 2; later < kSeasons_; ++later)
+   {
+      seasonBox_->addItem(tr("%1 months later").arg(later));
+   }
+   connect(seasonBox_,
+           &QComboBox::activated,
+           self_,
+           [this](int index)
+           {
+              SelectSeason(seasonPrecipitationButton_->isChecked() ?
+                              outlook::Hazard::Precipitation :
+                              outlook::Hazard::Temperature,
+                           index + 1);
+           });
+   grid->addWidget(seasonBox_, ++row, 1, 1, kColumns_);
+}
+
+void OutlookPage::Impl::SelectSeason(outlook::Hazard hazard, int season)
+{
+   for (const outlook::Product& product : outlook::GetProducts())
+   {
+      if (product.season_ == season && product.hazard_ == hazard)
+      {
+         manager_->SelectProduct(product.id_);
+         return;
+      }
+   }
 }
 
 void OutlookPage::Impl::Build()
@@ -241,17 +388,7 @@ void OutlookPage::Impl::Build()
    side->setMinimumWidth(kSideWidth_ * 3 / 4);
    splitter->setSizes({kSideWidth_ * 4, kSideWidth_});
 
-   const auto addTitle = [&](const QString& text)
-   {
-      auto* label = new QLabel(text, side);
-      label->setStyleSheet(QStringLiteral("color: %1; font-weight: 600; "
-                                          "font-size: 11px; letter-spacing: 1px;")
-                              .arg(color::kMuted));
-      return label;
-   };
-
-   sideLayout->addWidget(addTitle(tr("STORM PREDICTION CENTER")));
-   sideLayout->addLayout(BuildButtons());
+   BuildButtons(sideLayout);
 
    infoLabel_ = new QLabel(side);
    infoLabel_->setWordWrap(true);
@@ -294,7 +431,7 @@ void OutlookPage::Impl::Build()
    sideLayout->addWidget(bulletinList_);
 
    auto* textRow = new QHBoxLayout();
-   textTitle_    = addTitle({});
+   textTitle_    = MakeTitle({});
    textRow->addWidget(textTitle_, 1);
    backButton_ = new QPushButton(tr("Back to the outlook"), side);
    backButton_->setFocusPolicy(Qt::NoFocus);
@@ -399,6 +536,14 @@ void OutlookPage::Impl::Update()
    {
       button->setChecked(id == product.id_);
    }
+   if (product.season_ > 0)
+   {
+      seasonBox_->setCurrentIndex(product.season_ - 1);
+   }
+   seasonTemperatureButton_->setChecked(
+      product.season_ > 0 && product.hazard_ == outlook::Hazard::Temperature);
+   seasonPrecipitationButton_->setChecked(
+      product.season_ > 0 && product.hazard_ == outlook::Hazard::Precipitation);
    if (product.id_ != productId_)
    {
       productId_ = product.id_;
@@ -479,11 +624,26 @@ void OutlookPage::Impl::UpdateInfo()
       QString::fromStdString(product.period_),
       QString::fromStdString(product.name_));
    bool attention = false;
+   const auto getDate = [](outlook::TimePoint time)
+   {
+      return QDateTime::fromSecsSinceEpoch(
+                std::chrono::duration_cast<std::chrono::seconds>(
+                   time.time_since_epoch())
+                   .count(),
+                QTimeZone::UTC)
+         .toString(QStringLiteral("MMM d, yyyy"));
+   };
 
    if (shown.outlook_ != nullptr)
    {
       const outlook::Outlook& outlook = *shown.outlook_;
-      if (outlook.end_ == outlook::TimePoint {})
+      if (!outlook.period_.empty())
+      {
+         text += tr("\nFor %1\nIssued %2")
+                    .arg(QString::fromStdString(outlook.period_),
+                         getDate(outlook.issued_));
+      }
+      else if (outlook.end_ == outlook::TimePoint {})
       {
          text += tr("\nNo risk areas, or the archive does not have it.");
       }
@@ -500,16 +660,23 @@ void OutlookPage::Impl::UpdateInfo()
                         tr("No risk areas") :
                         QString::fromStdString(outlook.note_));
          }
-         if (manager_->IsLive() && outlook.end_ < scwx::util::time::now())
-         {
-            text += tr("\nThis one is over. A newer one could not be found.");
-            attention = true;
-         }
+      }
+      if (manager_->IsLive() && outlook.end_ != outlook::TimePoint {} &&
+          outlook.end_ < scwx::util::time::now())
+      {
+         text += tr("\nThis one is over. A newer one could not be found.");
+         attention = true;
       }
       if (!manager_->IsLive())
       {
          text += tr("\nAs it was at the time that the radar shows");
       }
+   }
+   else if (shown.state_ == OutlookManager::State::OnlyLive)
+   {
+      text += tr("\nOnly the latest one is available, not one from the past. Go "
+                 "back to live to see it.");
+      attention = true;
    }
    else if (shown.state_ == OutlookManager::State::Failed)
    {
