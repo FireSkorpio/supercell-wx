@@ -56,6 +56,10 @@ static const std::unordered_map<common::Level2Product,
        wsr88d::rda::DataBlockType::MomentVel},
       {common::Level2Product::NormalizedRotation, // FORK
        wsr88d::rda::DataBlockType::MomentVel},
+      {common::Level2Product::EchoTops, // FORK
+       wsr88d::rda::DataBlockType::MomentRef},
+      {common::Level2Product::Vil, // FORK
+       wsr88d::rda::DataBlockType::MomentRef},
       {common::Level2Product::VilDensity, // FORK
        wsr88d::rda::DataBlockType::MomentRef},
       {common::Level2Product::SevereHailProbability, // FORK
@@ -65,7 +69,10 @@ static const std::unordered_map<common::Level2Product,
 
 // FORK: Products worked out from every tilt
 static const std::unordered_map<common::Level2Product, storm::ColumnProduct>
-   columnProducts_ {{common::Level2Product::VilDensity,
+   columnProducts_ {{common::Level2Product::EchoTops,
+                     storm::ColumnProduct::EchoTop},
+                    {common::Level2Product::Vil, storm::ColumnProduct::Vil},
+                    {common::Level2Product::VilDensity,
                      storm::ColumnProduct::VilDensity},
                     {common::Level2Product::SevereHailProbability,
                      storm::ColumnProduct::SevereHailPercent},
@@ -81,6 +88,7 @@ static const std::unordered_map<common::Level2Product, std::string>
                   {common::Level2Product::DifferentialPhase, "\302\260"},
                   {common::Level2Product::CorrelationCoefficient, "%"},
                   {common::Level2Product::ClutterFilterPowerRemoved, "dB"},
+                  {common::Level2Product::Vil, "kg/m\302\262"},          // FORK
                   {common::Level2Product::VilDensity, "g/m\302\263"},    // FORK
                   {common::Level2Product::SevereHailProbability, "%"}, // FORK
                   {common::Level2Product::HailSize, "in"}};            // FORK
@@ -168,7 +176,8 @@ public:
    [[nodiscard]] std::uint16_t GetLastVelocityLevel() const;
 
    // FORK: Every tilt in one sweep
-   [[nodiscard]] bool IsColumnProduct() const;
+   [[nodiscard]] static types::EchoTopsUnits GetEchoTopsUnits();
+   [[nodiscard]] bool                        IsColumnProduct() const;
    [[nodiscard]] std::shared_ptr<wsr88d::rda::ElevationScan>
    GetColumnScan(const std::shared_ptr<wsr88d::rda::ElevationScan>& lowest,
                  const std::vector<float>&                          elevations,
@@ -433,6 +442,9 @@ float Level2ProductView::unit_scale() const
    case common::Level2Product::SpectrumWidth:
       return types::GetSpeedUnitsScale(p->speedUnits_);
 
+   case common::Level2Product::EchoTops: // FORK
+      return types::GetEchoTopsUnitsScale(p->GetEchoTopsUnits());
+
    default:
       break;
    }
@@ -457,6 +469,9 @@ std::string Level2ProductView::units() const
    case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::SpectrumWidth:
       return types::GetSpeedUnitsAbbreviation(p->speedUnits_);
+
+   case common::Level2Product::EchoTops: // FORK
+      return types::GetEchoTopsUnitsAbbreviation(p->GetEchoTopsUnits());
 
    default:
       break;
@@ -578,6 +593,16 @@ std::pair<float, float> Level2ProductView::GetColorTableRange() const
    case common::Level2Product::NormalizedRotation: // FORK
       dataThreshold = 2;
       rangeMax      = 1022;
+      break;
+
+   case common::Level2Product::EchoTops: // FORK: 23 km, like the color table
+      dataThreshold = 2;
+      rangeMax      = 922;
+      break;
+
+   case common::Level2Product::Vil: // FORK: 80 kg/m2
+      dataThreshold = 2;
+      rangeMax      = 402;
       break;
 
    case common::Level2Product::VilDensity: // FORK: 8 g/m3
@@ -702,6 +727,8 @@ void Level2ProductView::UpdateColorTableLut()
    case common::Level2Product::Velocity: // FORK
    case common::Level2Product::StormRelativeVelocity:
    case common::Level2Product::NormalizedRotation:
+   case common::Level2Product::EchoTops:
+   case common::Level2Product::Vil:
    case common::Level2Product::VilDensity:
    case common::Level2Product::SevereHailProbability:
    case common::Level2Product::HailSize:
@@ -1363,6 +1390,13 @@ Level2ProductView::Impl::GetVelocityScan(
 }
 
 // FORK
+types::EchoTopsUnits Level2ProductView::Impl::GetEchoTopsUnits()
+{
+   return types::GetEchoTopsUnitsFromName(
+      settings::UnitSettings::Instance().echo_tops_units().GetValue());
+}
+
+// FORK
 bool Level2ProductView::Impl::IsColumnProduct() const
 {
    return columnProducts_.contains(product_);
@@ -1404,7 +1438,7 @@ Level2ProductView::Impl::GetColumnScan(
    const auto                 site    = products->radar_site();
 
    std::optional<storm::FreezingLevel> freezingLevel {};
-   if (product != storm::ColumnProduct::VilDensity)
+   if (storm::NeedsFreezingLevel(product))
    {
       const auto current = freezingLevels_->Get(
          site->id(), {site->latitude(), site->longitude()}, lowestTime);
@@ -1966,6 +2000,8 @@ Level2ProductView::GetDataLevelCode(std::uint16_t level) const
    case common::Level2Product::Velocity:
    case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::NormalizedRotation:    // FORK
+   case common::Level2Product::EchoTops:              // FORK
+   case common::Level2Product::Vil:                   // FORK
    case common::Level2Product::VilDensity:            // FORK
    case common::Level2Product::SevereHailProbability: // FORK
    case common::Level2Product::HailSize:              // FORK
@@ -2023,6 +2059,8 @@ std::optional<float> Level2ProductView::GetDataValue(std::uint16_t level) const
    case common::Level2Product::Velocity:
    case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::NormalizedRotation:    // FORK
+   case common::Level2Product::EchoTops:              // FORK
+   case common::Level2Product::Vil:                   // FORK
    case common::Level2Product::VilDensity:            // FORK
    case common::Level2Product::SevereHailProbability: // FORK
    case common::Level2Product::HailSize:              // FORK

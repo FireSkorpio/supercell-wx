@@ -23,6 +23,13 @@ static constexpr float kNone_ = std::numeric_limits<float>::quiet_NaN();
 static const FreezingLevel kSpring_ {.zeroMeters_    = 4000.0,
                                      .minus20Meters_ = 7000.0};
 
+static std::size_t GetCell(std::size_t degree, std::size_t kilometer)
+{
+   return TiltGrid::index(
+      degree * TiltGrid::kRadialsDegree_,
+      kilometer * static_cast<std::size_t>(1000.0 / TiltGrid::kGateMeters_));
+}
+
 // One storm over every place, the same on each tilt
 static std::vector<TiltGrid> MakeTilts(const std::vector<double>& elevations,
                                        const std::vector<float>&  dbz)
@@ -72,7 +79,7 @@ TEST(Hail, SizeAndChance)
 TEST(Hail, ColumnOfHail)
 {
    const std::vector<double> elevations {0.5, 1.5, 2.5, 3.5, 4.5, 6.0, 8.0, 10.0};
-   const std::size_t         cell = TiltGrid::index(90, 80); // 80.5 km out
+   const std::size_t         cell = GetCell(90, 80); // 80.125 km out
 
    const auto columns = GetColumns(
       MakeTilts(elevations, std::vector<float>(elevations.size(), 60.0f)),
@@ -82,11 +89,11 @@ TEST(Hail, ColumnOfHail)
    // 60 dBZ gives 5e-6 * 10^5.04 = 0.548 J/m2/s. The top beam is 14.6 km up and
    // stands for 1.4 km more. From 4 to 7 km the weight goes from 0 to 1.
    const double top =
-      GetBeamHeight(80500.0, 10.0) +
-      (GetBeamHeight(80500.0, 10.0) - GetBeamHeight(80500.0, 8.0)) / 2.0;
+      GetBeamHeight(80125.0, 10.0) +
+      (GetBeamHeight(80125.0, 10.0) - GetBeamHeight(80125.0, 8.0)) / 2.0;
    const double expected = 0.1 * 0.5482 * (1500.0 + (top - 7000.0));
    EXPECT_NEAR(columns.hailIndex_[cell], expected, expected * 0.03);
-   EXPECT_NEAR(columns.echoTop_[cell], GetBeamHeight(80500.0, 10.0), 1.0);
+   EXPECT_NEAR(columns.echoTop_[cell], GetBeamHeight(80125.0, 10.0), 1.0);
 
    // 3.44e-6 * (10^6)^(4/7) is 9.23 g/m3
    EXPECT_NEAR(columns.vil_[cell], 0.00923 * top, 1.0);
@@ -95,7 +102,7 @@ TEST(Hail, ColumnOfHail)
 TEST(Hail, OnlyColdAirCounts)
 {
    const std::vector<double> elevations {0.5, 1.5, 2.5, 3.5, 4.5};
-   const std::size_t         cell = TiltGrid::index(0, 50); // 4.5: 4.1 km up
+   const std::size_t         cell = GetCell(0, 50); // 4.5: 4.1 km up
 
    const auto low = GetColumns(
       MakeTilts(elevations, {65.0f, 65.0f, 65.0f, 20.0f, 20.0f}), 0.0, kSpring_);
@@ -117,16 +124,16 @@ TEST(Hail, OnlyColdAirCounts)
 TEST(Hail, HigherRadarIsCloserToTheColdAir)
 {
    const auto        tilts = MakeTilts({3.0, 5.0, 8.0}, {55.0f, 55.0f, 55.0f});
-   const std::size_t cell  = TiltGrid::index(0, 60);
+   const std::size_t cell  = GetCell(0, 60);
    EXPECT_GT(GetColumns(tilts, 2000.0, kSpring_).hailIndex_[cell],
              GetColumns(tilts, 0.0, kSpring_).hailIndex_[cell]);
 }
 
 TEST(Hail, EchoTopBetweenBeams)
 {
-   const std::size_t cell = TiltGrid::index(0, 60);
-   const double      low  = GetBeamHeight(60500.0, 3.0);
-   const double      high = GetBeamHeight(60500.0, 5.0);
+   const std::size_t cell = GetCell(0, 60);
+   const double      low  = GetBeamHeight(60125.0, 3.0);
+   const double      high = GetBeamHeight(60125.0, 5.0);
 
    const auto columns =
       GetColumns(MakeTilts({3.0, 5.0}, {28.3f, 8.3f}), 0.0, std::nullopt);
@@ -238,12 +245,12 @@ TEST(Hail, TiltGrid)
    for (const std::uint16_t radials : {720, 360})
    {
       const auto grid = GetTiltGrid(*MakeSweep(radials, 123.9f, 50.0f), 0.5f);
-      for (std::size_t radial = 0; radial < TiltGrid::kRadials_; ++radial)
+      for (std::size_t radial = 0; radial < 360; ++radial)
       {
-         EXPECT_TRUE(std::isnan(grid.dbz_[TiltGrid::index(radial, 20)]));
-         EXPECT_NEAR(grid.dbz_[TiltGrid::index(radial, 80)], 50.0f, 0.01f);
-         EXPECT_NEAR(grid.hailDbz_[TiltGrid::index(radial, 80)], 50.0f, 0.01f);
-         EXPECT_TRUE(std::isnan(grid.dbz_[TiltGrid::index(radial, 120)]));
+         EXPECT_TRUE(std::isnan(grid.dbz_[GetCell(radial, 20)]));
+         EXPECT_NEAR(grid.dbz_[GetCell(radial, 80)], 50.0f, 0.01f);
+         EXPECT_NEAR(grid.hailDbz_[GetCell(radial, 80)], 50.0f, 0.01f);
+         EXPECT_TRUE(std::isnan(grid.dbz_[GetCell(radial, 120)]));
       }
    }
 }
@@ -256,7 +263,7 @@ TEST(Hail, OneOddGateIsNotHail)
    scan->at(10) = std::make_shared<HailRadial>(10.5f, levels);
 
    const auto        grid = GetTiltGrid(*scan, 0.5f);
-   const std::size_t cell = TiltGrid::index(10, 89); // 2.125 + 87.5 km
+   const std::size_t cell = TiltGrid::index(20, 358); // 2.125 + 87.5 km
    EXPECT_NEAR(grid.dbz_[cell], 60.0f, 0.01f);
    EXPECT_NEAR(grid.hailDbz_[cell], 55.2f, 0.1f); // A third of the power
 }
@@ -270,16 +277,16 @@ TEST(Hail, ColumnScan)
    const auto size =
       GetColumnScan(volume, ColumnProduct::HailInches, 300.0, kSpring_);
    ASSERT_NE(size, nullptr);
-   ASSERT_EQ(size->size(), 360u);
+   ASSERT_EQ(size->size(), 720u);
    EXPECT_EQ(size->at(0)->collection_time(), 1234u);
 
    const auto moment = size->at(10)->moment_data_block(DataBlockType::MomentRef);
    ASSERT_NE(moment, nullptr);
    const auto* levels =
       static_cast<const std::uint16_t*>(moment->data_moments());
-   EXPECT_EQ(levels[20], 0);
+   EXPECT_EQ(levels[80], 0); // 20 km
    const float inches =
-      (static_cast<float>(levels[80]) - moment->offset()) / moment->scale();
+      (static_cast<float>(levels[320]) - moment->offset()) / moment->scale();
    EXPECT_GT(inches, 0.8f);
    EXPECT_LT(inches, 3.0f);
 
@@ -293,6 +300,25 @@ TEST(Hail, ColumnScan)
    EXPECT_NE(GetColumnScan(
                 volume, ColumnProduct::SevereHailPercent, 300.0, kSpring_),
              size);
+
+   // 3.44e-6 * (10^6)^(4/7) is 9.23 g/m3, up to the last beam at 11.6 km and
+   // half the way from the one before it. The echo top is above the sea.
+   const auto getValue = [&volume](ColumnProduct product)
+   {
+      const auto scan = GetColumnScan(volume, product, 300.0, std::nullopt);
+      const auto block =
+         scan->at(10)->moment_data_block(DataBlockType::MomentRef);
+      return (static_cast<float>(static_cast<const std::uint16_t*>(
+                 block->data_moments())[320]) -
+              block->offset()) /
+             block->scale();
+   };
+   const double last   = GetBeamHeight(80125.0, 8.0);
+   const double before = GetBeamHeight(80125.0, 5.0);
+   EXPECT_NEAR(getValue(ColumnProduct::EchoTop), (last + 300.0) / 1000.0, 0.02);
+   EXPECT_NEAR(getValue(ColumnProduct::Vil),
+               0.00923 * (last + (last - before) / 2.0),
+               0.5);
 
    EXPECT_EQ(
       GetColumnScan(volume, ColumnProduct::HailInches, 300.0, std::nullopt),

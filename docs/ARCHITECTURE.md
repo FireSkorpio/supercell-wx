@@ -154,7 +154,7 @@ Upstream's own drawing panel can measure too, but only distance, one panel at a 
 
 The first two have no Qt in them and are tested in `test/source/scwx/storm/`.
 
-## VIL density, MEHS and POSH
+## Echo tops, VIL, VIL density, MEHS and POSH
 
 1. `wxdata/.../storm/hail.cpp` puts the tilts on a grid and works out VIL, echo top and hail per column.
 2. `wxdata/.../storm/column_scan.cpp` makes a sweep out of the result, and keeps it while it is used.

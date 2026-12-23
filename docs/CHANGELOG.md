@@ -2,6 +2,24 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Sharper echo tops and VIL
+
+Added:
+
+- ET and VIL are worked out from Level 2, in steps of half a degree by 250 meters.
+  The radar's own have one degree by one kilometer. The buttons use the new ones.
+  The radar's own are still there on the 8 and 7 keys, and for terminal radars.
+- They change while a scan is going on, instead of once it is done.
+- VILD, MEHS and POSH have the same finer steps, and came a little closer to the
+  radar's own hail numbers.
+
+Limits:
+
+- VIL is not cut off at 80 like the radar's, so the strongest cores can read much
+  higher.
+- Both reach 345 km. Echo tops close to the radar can be too low, because no tilt
+  reaches the top of the storm there.
+
 ## Distance tool
 
 Added:
@@ -37,10 +55,9 @@ Limits:
 
 - MEHS and POSH use the formulas that the radar uses for its own hail numbers,
   but per spot on the map instead of per storm. On two past storm nights MEHS was
-  0.14 to 0.16 inches off on average and POSH 9 points. Single storms were off by
+  0.13 to 0.15 inches off on average and POSH 8 points. Single storms were off by
   up to 0.9 inches.
-- VILD runs high in the strongest cores, because VIL there is up to 17% above the
-  radar's own. It shows 10.2 at most.
+- VILD can run high in the strongest cores. It shows 10.2 at most.
 - Storms very close to the radar are cut off at the top, because no tilt reaches
   up there, and far ones are seen by only a few tilts.
 - Live, the picture is made of the newest sweep of each tilt, so parts of it can

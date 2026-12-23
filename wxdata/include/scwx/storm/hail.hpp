@@ -17,19 +17,21 @@ struct FreezingLevel
 };
 
 /**
- * Everything the radar saw on one tilt, in cells of one degree by one kilometer
- * along the ground. The radar uses the same cells for its own VIL.
+ * Everything the radar saw on one tilt, in cells of half a degree by 250 meters
+ * along the ground. Low tilts are that sharp. The radar's own VIL and echo tops
+ * have cells of one degree by one kilometer.
  */
 struct TiltGrid
 {
-   static constexpr std::size_t kRadials_    = 360;
-   static constexpr std::size_t kGates_      = 230; // As far as hail is tested
-   static constexpr double      kGateMeters_ = 1000.0;
+   static constexpr std::size_t kRadials_       = 720;
+   static constexpr std::size_t kRadialsDegree_ = 2;
+   static constexpr std::size_t kGates_         = 1380; // 345 km
+   static constexpr double      kGateMeters_    = 250.0;
 
    double             elevationDegrees_ {};
-   // The strongest in each cell, NaN where there is nothing. Hail is worked out
-   // from the average of three gates in a row, like the radar does, so that one
-   // odd gate does not make hail.
+   // NaN where there is nothing. Hail is worked out from the average of three
+   // gates in a row, like the radar does, so that one odd gate does not make
+   // hail.
    std::vector<float> dbz_ {};
    std::vector<float> hailDbz_ {};
 
@@ -44,7 +46,8 @@ struct ColumnGrid
 {
    std::vector<float> vil_ {};     // Kilograms per square meter
    std::vector<float> echoTop_ {}; // Meters above the radar
-   std::vector<float> hailIndex_ {}; // Severe hail index, J/m/s
+   // Severe hail index, J/m/s. Up to 230 km, as far as the method was tested.
+   std::vector<float> hailIndex_ {};
 };
 
 /** Height of the middle of the beam above the radar. */

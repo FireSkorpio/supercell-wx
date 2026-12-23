@@ -22,6 +22,8 @@ static const std::unordered_map<Level2Product, std::string> level2Name_ {
    {Level2Product::ClutterFilterPowerRemoved, "CFP"},
    {Level2Product::StormRelativeVelocity, "SRV"}, // FORK
    {Level2Product::NormalizedRotation, "NROT"},   // FORK
+   {Level2Product::EchoTops, "ET"},               // FORK
+   {Level2Product::Vil, "VIL"},                   // FORK
    {Level2Product::VilDensity, "VILD"},           // FORK
    {Level2Product::SevereHailProbability, "POSH"}, // FORK
    {Level2Product::HailSize, "MEHS"},             // FORK
@@ -37,6 +39,8 @@ static const std::unordered_map<Level2Product, std::string> level2Description_ {
    {Level2Product::ClutterFilterPowerRemoved, "Clutter Filter Power Removed"},
    {Level2Product::StormRelativeVelocity, "Storm Relative Velocity"}, // FORK
    {Level2Product::NormalizedRotation, "Normalized Rotation"},        // FORK
+   {Level2Product::EchoTops, "Echo Tops"},                            // FORK
+   {Level2Product::Vil, "Vertically Integrated Liquid"},              // FORK
    {Level2Product::VilDensity, "VIL Density"},                        // FORK
    {Level2Product::SevereHailProbability,
     "Probability of Severe Hail"},                          // FORK
@@ -53,6 +57,8 @@ static const std::unordered_map<Level2Product, std::string> level2Palette_ {
    {Level2Product::ClutterFilterPowerRemoved, "???"},
    {Level2Product::StormRelativeVelocity, "SRV"}, // FORK
    {Level2Product::NormalizedRotation, "NROT"},   // FORK
+   {Level2Product::EchoTops, "ET"},               // FORK
+   {Level2Product::Vil, "VIL"},                   // FORK
    {Level2Product::VilDensity, "VILD"},           // FORK
    {Level2Product::SevereHailProbability, "POSH"}, // FORK
    {Level2Product::HailSize, "MEHS"},             // FORK
