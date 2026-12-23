@@ -175,6 +175,17 @@ The first three have no Qt in them. `hail` and `freezing_level` are tested in `t
 
 The first two have no Qt in them and are tested in `test/source/scwx/storm/precip_type.test.cpp`.
 
+## Custom products
+
+1. `wxdata/.../storm/custom_product.cpp` reads a `.rsl.txt` file and runs it for one column of the scan.
+2. `wxdata/.../storm/moment_sweep.cpp` puts the tilts on a grid, and works out KDP from PHI.
+3. `wxdata/.../storm/custom_scan.cpp` runs a product for every column and keeps the grids and results.
+4. `grui/gr_custom_products.cpp` watches the folder, gives each file one of 16 slots, and makes the color
+   tables. The examples are in `scwx-qt/res/fork/custom-products/`.
+5. `view/level2_product_view.cpp` collects the tilts and shows the result (marked `FORK:`).
+
+The first three have no Qt in them and are tested in `test/source/scwx/storm/`.
+
 ## Color tables
 
 `wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
