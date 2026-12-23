@@ -40,8 +40,10 @@ static const std::vector<Product> kProducts_ {
     "The chance that a storm has severe hail."},
    {"MEHS", "Maximum Expected Hail Size", Level2::Unknown, std::nullopt,
     "The largest hail to expect from a storm."},
-   {"NROT", "Normalized Rotation", Level2::Unknown, std::nullopt,
-    "How strong rotation is, adjusted for the distance from the radar."},
+   {"NROT", "Normalized Rotation", Level2::NormalizedRotation, std::nullopt,
+    "How strong rotation is, adjusted for the distance from the radar. "
+    "1 is significant and 2.5 extreme. Positive turns counterclockwise, like "
+    "most tornadoes."},
    {"ZDR",
     "Differential Reflectivity",
     Level2::DifferentialReflectivity,

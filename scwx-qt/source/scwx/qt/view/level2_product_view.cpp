@@ -51,6 +51,8 @@ static const std::unordered_map<common::Level2Product,
       {common::Level2Product::ClutterFilterPowerRemoved,
        wsr88d::rda::DataBlockType::MomentCfp},
       {common::Level2Product::StormRelativeVelocity, // FORK
+       wsr88d::rda::DataBlockType::MomentVel},
+      {common::Level2Product::NormalizedRotation, // FORK
        wsr88d::rda::DataBlockType::MomentVel}};
 
 static const std::unordered_map<common::Level2Product, float> productScale_ {
@@ -313,7 +315,8 @@ Level2ProductView::color_table_legend() const
 {
    const auto& lut = color_table_lut();
 
-   if (p->dataBlockType_ != wsr88d::rda::DataBlockType::MomentVel ||
+   if ((p->product_ != common::Level2Product::Velocity &&
+        p->product_ != common::Level2Product::StormRelativeVelocity) ||
        color_table_max() <= kLastVelocityShown_ ||
        lut.size() <= kLastVelocityShown_)
    {
@@ -509,6 +512,11 @@ std::pair<float, float> Level2ProductView::GetColorTableRange() const
       }
       break;
 
+   case common::Level2Product::NormalizedRotation: // FORK
+      dataThreshold = 2;
+      rangeMax      = 1022;
+      break;
+
    case common::Level2Product::Reflectivity:
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::CorrelationCoefficient:
@@ -615,6 +623,7 @@ void Level2ProductView::UpdateColorTableLut()
    {
    case common::Level2Product::Velocity: // FORK
    case common::Level2Product::StormRelativeVelocity:
+   case common::Level2Product::NormalizedRotation:
       rangeMin = 1;
       rangeMax = p->GetLastVelocityLevel();
       break;
@@ -1230,6 +1239,11 @@ std::shared_ptr<wsr88d::rda::ElevationScan>
 Level2ProductView::Impl::GetVelocityScan(
    const std::shared_ptr<wsr88d::rda::ElevationScan>& radarData) const
 {
+   if (product_ == common::Level2Product::NormalizedRotation)
+   {
+      return storm::GetRotationScan(radarData);
+   }
+
    const bool relative =
       product_ == common::Level2Product::StormRelativeVelocity;
 
@@ -1805,6 +1819,7 @@ Level2ProductView::GetDataLevelCode(std::uint16_t level) const
    case common::Level2Product::Reflectivity:
    case common::Level2Product::Velocity:
    case common::Level2Product::StormRelativeVelocity: // FORK
+   case common::Level2Product::NormalizedRotation:    // FORK
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::DifferentialReflectivity:
    case common::Level2Product::DifferentialPhase:
@@ -1858,6 +1873,7 @@ std::optional<float> Level2ProductView::GetDataValue(std::uint16_t level) const
    case common::Level2Product::Reflectivity:
    case common::Level2Product::Velocity:
    case common::Level2Product::StormRelativeVelocity: // FORK
+   case common::Level2Product::NormalizedRotation:    // FORK
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::DifferentialReflectivity:
    case common::Level2Product::DifferentialPhase:

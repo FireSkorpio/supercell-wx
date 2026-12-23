@@ -61,7 +61,8 @@ set(SRC_QT_GRUI_TESTS source/scwx/qt/grui/gr_panel_link.test.cpp) # FORK
 set(SRC_SPOTTER_TESTS source/scwx/spotter/spotter.test.cpp) # FORK
 set(SRC_STORM_TESTS source/scwx/storm/storm.test.cpp
                     source/scwx/storm/velocity.test.cpp
-                    source/scwx/storm/velocity_scan.test.cpp) # FORK
+                    source/scwx/storm/velocity_scan.test.cpp
+                    source/scwx/storm/rotation.test.cpp) # FORK
 set(SRC_UTIL_TESTS source/scwx/util/float.test.cpp
                    source/scwx/util/rangebuf.test.cpp
                    source/scwx/util/streams.test.cpp

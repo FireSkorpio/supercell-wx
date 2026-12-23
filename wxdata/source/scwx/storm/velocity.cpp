@@ -86,6 +86,16 @@ GetVelocitySweep(const wsr88d::rda::ElevationScan& scan)
          continue;
       }
 
+      if (sweep.gateMeters_ == 0.0f)
+      {
+         static constexpr float kMetersPerKilometer_ = 1000.0f;
+         sweep.firstGateMeters_ =
+            moment->data_moment_range().value() * kMetersPerKilometer_;
+         sweep.gateMeters_ =
+            moment->data_moment_range_sample_interval().value() *
+            kMetersPerKilometer_;
+      }
+
       sweep.nyquist_[index]  = GetNyquist(*radial);
       sweep.azimuths_[index] = radial->azimuth_angle().value();
 

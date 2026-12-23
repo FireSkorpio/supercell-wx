@@ -126,3 +126,25 @@ the sweep with 16-bit velocity (half a meter per second, offset 512). The same
 copy is given to every panel that asks for the same sweep, motion and setting,
 which also tells a panel when there is nothing new to draw. The color bar shows
 the same range as before.
+
+## Normalized rotation is our own tuning of the published method
+
+GR2Analyst's method is published only in outline (Gibson, quoted by Lemon and
+others on Greensburg 2007): the azimuthal derivative of a surface fitted to 5x5
+or 3x3 bins of dealiased velocity, divided by a range-dependent value into -5 to
++5. The divisor is not published. Ours:
+
+- A 3x3 median first, to remove single bad bins.
+- A plane fitted by least squares to 5 gates by 5 radials at half a degree (3 at
+  one degree), whose slope across the beam is the shear (Smith and Elmore 2004).
+- Shear divided by 0.012 per second. Beyond 30 km it is multiplied by the square
+  root of the distance over 30 km, because background shear only falls about 1.6
+  times from 30 to 200 km and a straight line made far noise look strong.
+- Nothing within 10 km.
+
+Tuned on three past severe nights at 0.5 degrees. The Osage County tornado (KINX
+2024-05-06, 69 km) peaks at 2.7, and about 3.2 at 1.3 degrees. Moore (KTLX
+2013-05-20, 23 km) is far above 5. KTLX at 2024-04-28 03Z peaks at about 1.5 in
+the storms. 99% of all bins stay under 0.7 in the first and last, and under 1.0
+for Moore. Ground clutter just beyond 10 km still reached 3.0 (KINX) and 5.4
+(KTLX), so a high number close to the radar needs a look at the other products.

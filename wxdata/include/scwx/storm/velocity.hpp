@@ -18,6 +18,8 @@ struct VelocitySweep
    std::vector<float> values_ {};   // By radial, then gate. NaN for no value.
    std::vector<float> nyquist_ {};  // Of each radial, or zero if not known
    std::vector<float> azimuths_ {}; // Of the middle of each radial, in degrees
+   float              firstGateMeters_ {}; // Distance to the middle of gate 0
+   float              gateMeters_ {};
 
    [[nodiscard]] float& at(std::size_t radial, std::size_t gate)
    {

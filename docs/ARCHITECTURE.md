@@ -133,14 +133,16 @@ and are tested in `test/source/scwx/storm/`.
    is used.
 3. `grui/gr_storm_motion.cpp` holds the motion and the dealias setting, and reads the radar's motion from
    Level 3 `N0S` for every radar on screen.
-4. `view/level2_product_view.cpp` asks for the copy for BV and SRV (marked `FORK:`).
+4. `wxdata/.../storm/rotation.cpp` turns dealiased velocity into normalized rotation (NROT).
+5. `view/level2_product_view.cpp` asks for the copy for BV, SRV and NROT (marked `FORK:`).
 
 The first two have no Qt in them and are tested in `test/source/scwx/storm/`.
 
 ## Color tables
 
 `wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
-`scwx-qt/res/palettes/wct/`, and `settings/palette_settings.cpp` maps each product to a default.
+`scwx-qt/res/palettes/wct/`, ours (NROT) in `scwx-qt/res/palettes/fork/`, and
+`settings/palette_settings.cpp` maps each product to a default.
 
 ## Settings and saved files
 
