@@ -10,6 +10,7 @@
 #include <scwx/qt/grui/gr_report_manager.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/grui/gr_storm_manager.hpp>
+#include <scwx/qt/grui/gr_distance_tool.hpp>
 #include <scwx/qt/grui/gr_freezing_level.hpp>
 #include <scwx/qt/grui/gr_storm_motion.hpp>
 #include <scwx/qt/grui/gr_theme.hpp>
@@ -102,6 +103,9 @@ static const QString kLast {
 static const QString kPan {
    "<path d='M8 2v12M2 8h12M8 2 6.5 3.5M8 2l1.5 1.5M8 14l-1.5-1.5M8 14l1.5-1.5"
    "M2 8l1.5-1.5M2 8l1.5 1.5M14 8l-1.5-1.5M14 8l-1.5 1.5'/>"};
+static const QString kDistance {
+   "<path d='M1.8 10.8 10.8 1.8l3.4 3.4-9 9z'/>"
+   "<path d='M4.4 8.2l1.5 1.5M6.6 6l2 2M8.8 3.8l1.5 1.5'/>"};
 static const QString kCrossSection {
    "<path d='M2.5 13.5 13.5 2.5'/>"
    "<circle cx='2.5' cy='13.5' r='1.4' fill='currentColor'/>"
@@ -388,6 +392,7 @@ public:
    std::shared_ptr<StormMotion>   stormMotion_ {StormMotion::Instance()};
    std::shared_ptr<FreezingLevels> freezingLevels_ {FreezingLevels::Instance()};
    std::shared_ptr<ReportManager> reportManager_ {ReportManager::Instance()};
+   std::shared_ptr<DistanceTool>  distanceTool_ {DistanceTool::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
    ChasersPanel*      chasersPanel_ {nullptr};
@@ -749,12 +754,51 @@ void MainUi::Impl::BuildToolBar()
            [timeline](bool) { timeline->AnimationStepEnd(); });
    toolBar_->addSeparator();
 
-   // Mouse mode. Pan is the only one so far, so it stays selected.
+   // What dragging with the left mouse button does
    auto*    mouseModes = new QActionGroup(self_);
    QAction* panAction =
       AddTool(icon::kPan, tr("Pan the map"), [](bool) {}, true);
    mouseModes->addAction(panAction);
    panAction->setChecked(true);
+
+   const QKeySequence distanceKey = QKeySequence::fromString(
+      QString::fromStdString(
+         GrSettings::Instance().distance_key().GetStagedOrValue()));
+   QAction* distanceAction = AddTool(
+      icon::kDistance,
+      distanceKey.isEmpty() ?
+         tr("Measure distance") :
+         tr("Measure distance (%1)").arg(distanceKey.toString()),
+      tr("Drag on the map to see how far it is and in which direction. Click "
+         "to remove the line, or hold Ctrl to move the map."),
+      [this, panAction](bool)
+      {
+         // The second time turns it off
+         if (distanceTool_->enabled())
+         {
+            panAction->setChecked(true);
+         }
+         distanceTool_->SetEnabled(!distanceTool_->enabled());
+      },
+      true);
+   distanceAction->setShortcut(distanceKey);
+   mouseModes->addAction(distanceAction);
+   connect(panAction,
+           &QAction::triggered,
+           self_,
+           [this]() { distanceTool_->SetEnabled(false); });
+   connect(distanceTool_.get(),
+           &DistanceTool::Changed,
+           self_,
+           [this, panAction]()
+           {
+              // Escape on the map
+              if (!distanceTool_->enabled())
+              {
+                 panAction->setChecked(true);
+              }
+           });
+
    AddToolNotBuilt(icon::kCrossSection, tr("Cross section"),
       tr("A side view of a storm along a line you draw."));
    AddToolNotBuilt(icon::kVolume, tr("3D volume"),

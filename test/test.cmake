@@ -57,7 +57,8 @@ set(SRC_QT_UTIL_TESTS source/scwx/qt/util/q_file_input_stream.test.cpp
                       source/scwx/qt/util/geographic_lib.test.cpp
                       source/scwx/qt/util/network.test.cpp)
 set(SRC_TYPES_TESTS source/scwx/types/ondas_types.test.cpp)
-set(SRC_QT_GRUI_TESTS source/scwx/qt/grui/gr_panel_link.test.cpp) # FORK
+set(SRC_QT_GRUI_TESTS source/scwx/qt/grui/gr_distance_tool.test.cpp
+                      source/scwx/qt/grui/gr_panel_link.test.cpp) # FORK
 set(SRC_SPOTTER_TESTS source/scwx/spotter/spotter.test.cpp) # FORK
 set(SRC_STORM_TESTS source/scwx/storm/hail.test.cpp
                     source/scwx/storm/storm.test.cpp
