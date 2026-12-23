@@ -158,6 +158,7 @@ public:
    RadialDataBlock& operator=(RadialDataBlock&&) noexcept;
 
    [[nodiscard]] float unambiguous_range() const;
+   [[nodiscard]] float nyquist_velocity() const; // FORK: m/s
 
    static std::shared_ptr<RadialDataBlock>
    Create(const std::string& dataBlockType,

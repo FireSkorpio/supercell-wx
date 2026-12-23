@@ -472,6 +472,13 @@ float DigitalRadarDataGeneric::RadialDataBlock::unambiguous_range() const
    return static_cast<float>(p->unambigiousRange_) * kScale_;
 }
 
+// FORK: for correcting folded velocity
+float DigitalRadarDataGeneric::RadialDataBlock::nyquist_velocity() const
+{
+   static constexpr float kScale_ = 0.01f;
+   return static_cast<float>(p->nyquistVelocity_) * kScale_;
+}
+
 std::shared_ptr<DigitalRadarDataGeneric::RadialDataBlock>
 DigitalRadarDataGeneric::RadialDataBlock::Create(
    const std::string& dataBlockType,
