@@ -126,6 +126,17 @@ The first two have no Qt in them and are tested in `test/source/scwx/spotter/`.
 Products are only downloaded while the window is open or a storm is selected. The first two have no Qt in them
 and are tested in `test/source/scwx/storm/`.
 
+## Velocity and storm motion
+
+1. `wxdata/.../storm/velocity.cpp` reads velocity out of a sweep, dealiases it and takes a motion out.
+2. `wxdata/.../storm/velocity_scan.cpp` makes a copy of the sweep with that velocity, and keeps it while it
+   is used.
+3. `grui/gr_storm_motion.cpp` holds the motion and the dealias setting, and reads the radar's motion from
+   Level 3 `N0S` for every radar on screen.
+4. `view/level2_product_view.cpp` asks for the copy for BV and SRV (marked `FORK:`).
+
+The first two have no Qt in them and are tested in `test/source/scwx/storm/`.
+
 ## Color tables
 
 `wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
@@ -167,7 +178,7 @@ uses it for GR placefiles in `wxdata`.) The rules:
 | Milestone | Upstream files | Why |
 |---|---|---|
 | Dark look and GR-style layout | `main/main_window.cpp`, `main/theme.cpp`, `manager/settings_manager.cpp`, `map/map_widget.*`, `map/map_provider.cpp`, `map/overlay_layer.cpp`, `scwx-qt.cmake` | Start our interface, apply the dark theme, save our settings, read values under the cursor |
-| Level 2 extras (storm relative velocity, dealiasing, rotation) | `map/map_widget.cpp`, `view/level2_product_view.cpp` | Let a panel show a product we compute ourselves |
+| Level 2 extras (storm relative velocity, dealiasing, rotation) | `view/level2_product_view.cpp`, `view/radar_product_view.*`, `map/color_table_layer.cpp`, `common/products.*`, `rpg/product_description_block.*`, `rda/digital_radar_data_generic.*` | Let a panel show a product we compute ourselves, read the Nyquist velocity and the radar's storm motion |
 | Chasers | `main/main_window.cpp`, `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Change the radar while following, add the layer |
 | Storms and intercept | `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Add the layer, build in the town list |
 | New map layers (lightning and others) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |

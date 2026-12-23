@@ -145,7 +145,7 @@ void ColorTableLayer::Render(
 
    if (p->colorTableNeedsUpdate_)
    {
-      p->colorTable_ = radarProductView->color_table_lut();
+      p->colorTable_ = radarProductView->color_table_legend(); // FORK
 
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_1D, p->texture_);

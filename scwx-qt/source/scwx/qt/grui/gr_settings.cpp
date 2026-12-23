@@ -25,6 +25,7 @@ public:
       darkTheme_.SetDefault(true);
       panelOutline_.SetDefault(true);
       linkPanels_.SetDefault(true);
+      dealiasVelocity_.SetDefault(true);
       warningsWindow_.SetDefault(true);
       warningsWindowGeometry_.SetDefault("");
       firstRunVersion_.SetDefault(0);
@@ -74,6 +75,8 @@ public:
    settings::SettingsVariable<bool>        darkTheme_ {"dark_theme"};
    settings::SettingsVariable<bool>        panelOutline_ {"panel_outline"};
    settings::SettingsVariable<bool>        linkPanels_ {"link_panels"};
+   settings::SettingsVariable<bool>        dealiasVelocity_ {
+      "dealias_velocity"};
    settings::SettingsVariable<bool>        warningsWindow_ {"warnings_window"};
    settings::SettingsVariable<std::string> warningsWindowGeometry_ {
       "warnings_window_geometry"};
@@ -104,6 +107,7 @@ GrSettings::GrSettings() :
                       &p->darkTheme_,
                       &p->panelOutline_,
                       &p->linkPanels_,
+                      &p->dealiasVelocity_,
                       &p->warningsWindow_,
                       &p->warningsWindowGeometry_,
                       &p->firstRunVersion_,
@@ -143,6 +147,11 @@ settings::SettingsVariable<bool>& GrSettings::dark_theme() const
 settings::SettingsVariable<bool>& GrSettings::panel_outline() const
 {
    return p->panelOutline_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::dealias_velocity() const
+{
+   return p->dealiasVelocity_;
 }
 
 settings::SettingsVariable<bool>& GrSettings::link_panels() const

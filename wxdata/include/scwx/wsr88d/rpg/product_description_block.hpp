@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <units/angle.h>
 
@@ -66,6 +67,10 @@ public:
    [[nodiscard]] float         log_scale() const;
 
    [[nodiscard]] float gr_scale() const;
+
+   // FORK: storm motion the radar used for storm relative velocity, in knots and
+   // the direction it comes from. Empty for other products.
+   [[nodiscard]] std::optional<std::pair<float, float>> storm_motion() const;
 
    [[nodiscard]] std::uint8_t data_mask() const;
    [[nodiscard]] std::uint8_t topped_mask() const;

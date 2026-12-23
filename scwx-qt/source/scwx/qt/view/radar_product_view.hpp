@@ -39,6 +39,9 @@ public:
    color_table() const = 0;
    [[nodiscard]] virtual const std::vector<boost::gil::rgba8_pixel_t>&
                                                color_table_lut() const;
+   // FORK: The part of it for the color bar
+   [[nodiscard]] virtual std::vector<boost::gil::rgba8_pixel_t>
+   color_table_legend() const;
    [[nodiscard]] virtual std::uint16_t         color_table_min() const;
    [[nodiscard]] virtual std::uint16_t         color_table_max() const;
    [[nodiscard]] std::optional<float>          color_table_threshold() const;

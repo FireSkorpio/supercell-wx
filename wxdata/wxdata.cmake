@@ -115,10 +115,14 @@ set(SRC_SPOTTER source/scwx/spotter/spotter_network_provider.cpp
                 source/scwx/spotter/spotter_types.cpp)
 set(HDR_STORM include/scwx/storm/storm_cells.hpp
               include/scwx/storm/storm_math.hpp
+              include/scwx/storm/velocity.hpp
+              include/scwx/storm/velocity_scan.hpp
               include/scwx/storm/storm_update.hpp
               include/scwx/storm/town_list.hpp)
 set(SRC_STORM source/scwx/storm/storm_cells.cpp
               source/scwx/storm/storm_math.cpp
+              source/scwx/storm/velocity.cpp
+              source/scwx/storm/velocity_scan.cpp
               source/scwx/storm/storm_update.cpp
               source/scwx/storm/town_list.cpp)
 set(HDR_TYPES include/scwx/types/iem_types.hpp

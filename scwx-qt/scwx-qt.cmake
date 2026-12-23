@@ -129,6 +129,7 @@ set(HDR_GR source/scwx/qt/grui/gr_chaser_layer.hpp
            source/scwx/qt/grui/gr_settings.hpp
            source/scwx/qt/grui/gr_storm_layer.hpp
            source/scwx/qt/grui/gr_storm_manager.hpp
+           source/scwx/qt/grui/gr_storm_motion.hpp
            source/scwx/qt/grui/gr_theme.hpp
            source/scwx/qt/grui/gr_warnings_window.hpp)
 set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
@@ -144,6 +145,7 @@ set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
            source/scwx/qt/grui/gr_settings.cpp
            source/scwx/qt/grui/gr_storm_layer.cpp
            source/scwx/qt/grui/gr_storm_manager.cpp
+           source/scwx/qt/grui/gr_storm_motion.cpp
            source/scwx/qt/grui/gr_theme.cpp
            source/scwx/qt/grui/gr_warnings_window.cpp)
 set(HDR_MANAGER source/scwx/qt/manager/alert_manager.hpp

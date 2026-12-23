@@ -685,6 +685,25 @@ float ProductDescriptionBlock::log_scale() const
    return logScale;
 }
 
+// FORK: for our own storm relative velocity
+std::optional<std::pair<float, float>>
+ProductDescriptionBlock::storm_motion() const
+{
+   static constexpr std::int16_t kStormRelativeVelocity_ = 56;
+   static constexpr std::size_t  kSpeed_                 = 7; // Halfword 51
+   static constexpr std::size_t  kDirection_             = 8; // Halfword 52
+   static constexpr float        kScale_                 = 0.1f;
+   static constexpr std::uint16_t kFullCircle_           = 3600;
+
+   if (p->productCode_ != kStormRelativeVelocity_ ||
+       p->parameters_[kDirection_] > kFullCircle_)
+   {
+      return std::nullopt;
+   }
+   return std::pair {static_cast<float>(p->parameters_[kSpeed_]) * kScale_,
+                     static_cast<float>(p->parameters_[kDirection_]) * kScale_};
+}
+
 float ProductDescriptionBlock::gr_scale() const
 {
    float grScale = 1.0f;

@@ -1,9 +1,11 @@
 #include <scwx/qt/view/level2_product_view.hpp>
+#include <scwx/qt/grui/gr_storm_motion.hpp> // FORK
 #include <scwx/qt/settings/unit_settings.hpp>
 #include <scwx/qt/types/unit_types.hpp>
 #include <scwx/qt/util/geographic_lib.hpp>
 #include <scwx/common/characters.hpp>
 #include <scwx/common/constants.hpp>
+#include <scwx/storm/velocity_scan.hpp> // FORK
 #include <scwx/util/logger.hpp>
 #include <scwx/util/threads.hpp>
 #include <scwx/util/time.hpp>
@@ -47,7 +49,9 @@ static const std::unordered_map<common::Level2Product,
       {common::Level2Product::CorrelationCoefficient,
        wsr88d::rda::DataBlockType::MomentRho},
       {common::Level2Product::ClutterFilterPowerRemoved,
-       wsr88d::rda::DataBlockType::MomentCfp}};
+       wsr88d::rda::DataBlockType::MomentCfp},
+      {common::Level2Product::StormRelativeVelocity, // FORK
+       wsr88d::rda::DataBlockType::MomentVel}};
 
 static const std::unordered_map<common::Level2Product, float> productScale_ {
    {common::Level2Product::CorrelationCoefficient, 100.0f}};
@@ -135,7 +139,16 @@ public:
       const std::shared_ptr<const wsr88d::rda::ElevationScan>& radarData);
    static units::degrees<float> NormalizeAngle(units::degrees<float> angle);
 
+   // FORK: Folded velocity corrected, and the storm motion taken out
+   [[nodiscard]] std::shared_ptr<wsr88d::rda::ElevationScan>
+   GetVelocityScan(
+      const std::shared_ptr<wsr88d::rda::ElevationScan>& radarData) const;
+   [[nodiscard]] std::uint16_t GetLastVelocityLevel() const;
+
    Level2ProductView* self_;
+
+   std::shared_ptr<grui::StormMotion> stormMotion_ {
+      grui::StormMotion::Instance()}; // FORK
 
    boost::asio::thread_pool threadPool_ {1u};
 
@@ -240,10 +253,23 @@ void Level2ProductView::ConnectRadarProductManager()
                  Update();
               }
            });
+
+   // FORK
+   connect(p->stormMotion_.get(),
+           &grui::StormMotion::Changed,
+           this,
+           [this]()
+           {
+              if (p->dataBlockType_ == wsr88d::rda::DataBlockType::MomentVel)
+              {
+                 Update();
+              }
+           });
 }
 
 void Level2ProductView::DisconnectRadarProductManager()
 {
+   disconnect(p->stormMotion_.get(), nullptr, this, nullptr); // FORK
    disconnect(radar_product_manager().get(),
               &manager::RadarProductManager::DataReloaded,
               this,
@@ -275,6 +301,26 @@ Level2ProductView::color_table_lut() const
    {
       return p->colorTableLut_;
    }
+}
+
+// FORK: Corrected velocity has room for more than ever happens. Show the part
+// that has colors, as wide as it is without the correction.
+static constexpr std::uint16_t kFirstVelocityShown_ = 384;
+static constexpr std::uint16_t kLastVelocityShown_  = 640;
+
+std::vector<boost::gil::rgba8_pixel_t>
+Level2ProductView::color_table_legend() const
+{
+   const auto& lut = color_table_lut();
+
+   if (p->dataBlockType_ != wsr88d::rda::DataBlockType::MomentVel ||
+       color_table_max() <= kLastVelocityShown_ ||
+       lut.size() <= kLastVelocityShown_)
+   {
+      return lut;
+   }
+   return {lut.cbegin() + (kFirstVelocityShown_ - color_table_min()),
+           lut.cbegin() + (kLastVelocityShown_ - color_table_min() + 1)};
 }
 
 uint16_t Level2ProductView::color_table_min() const
@@ -321,6 +367,7 @@ float Level2ProductView::unit_scale() const
    switch (p->product_)
    {
    case common::Level2Product::Velocity:
+   case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::SpectrumWidth:
       return types::GetSpeedUnitsScale(p->speedUnits_);
 
@@ -345,6 +392,7 @@ std::string Level2ProductView::units() const
    switch (p->product_)
    {
    case common::Level2Product::Velocity:
+   case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::SpectrumWidth:
       return types::GetSpeedUnitsAbbreviation(p->speedUnits_);
 
@@ -452,8 +500,16 @@ std::pair<float, float> Level2ProductView::GetColorTableRange() const
 
    switch (p->product_)
    {
+   case common::Level2Product::Velocity: // FORK
+   case common::Level2Product::StormRelativeVelocity:
+      if (p->GetLastVelocityLevel() > kLastVelocityShown_)
+      {
+         dataThreshold = kFirstVelocityShown_;
+         rangeMax      = kLastVelocityShown_;
+      }
+      break;
+
    case common::Level2Product::Reflectivity:
-   case common::Level2Product::Velocity:
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::CorrelationCoefficient:
    default:
@@ -557,8 +613,13 @@ void Level2ProductView::UpdateColorTableLut()
 
    switch (p->product_)
    {
+   case common::Level2Product::Velocity: // FORK
+   case common::Level2Product::StormRelativeVelocity:
+      rangeMin = 1;
+      rangeMax = p->GetLastVelocityLevel();
+      break;
+
    case common::Level2Product::Reflectivity:
-   case common::Level2Product::Velocity:
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::CorrelationCoefficient:
    default:
@@ -669,6 +730,17 @@ void Level2ProductView::ComputeSweep()
             types::NoUpdateReason::NotLoaded);
       return;
    }
+
+   // FORK: The same sweep comes back when nothing changed
+   radarData = p->GetVelocityScan(radarData);
+   if (radarData == nullptr)
+   {
+      // Without a storm motion this would be plain velocity
+      set_load_status(types::RadarProductLoadStatus::ProductNotAvailable);
+      Q_EMIT SweepNotComputed(types::NoUpdateReason::NotAvailable);
+      return;
+   }
+
    if ((radarData == p->elevationScan_) &&
        smoothingEnabled == p->lastSmoothingEnabled_ &&
        (showSmoothedRangeFolding == p->lastShowSmoothedRangeFolding_ ||
@@ -1151,6 +1223,52 @@ void Level2ProductView::ComputeSweep()
    UpdateColorTableLut();
 
    Q_EMIT SweepComputed();
+}
+
+// FORK
+std::shared_ptr<wsr88d::rda::ElevationScan>
+Level2ProductView::Impl::GetVelocityScan(
+   const std::shared_ptr<wsr88d::rda::ElevationScan>& radarData) const
+{
+   const bool relative =
+      product_ == common::Level2Product::StormRelativeVelocity;
+
+   if (!relative && product_ != common::Level2Product::Velocity)
+   {
+      return radarData;
+   }
+
+   std::optional<storm::Motion> motion {};
+   if (relative)
+   {
+      const auto radial = radarData->cbegin();
+      if (radial == radarData->cend() || radial->second == nullptr)
+      {
+         return radarData;
+      }
+
+      const auto current = stormMotion_->Get(
+         self_->radar_product_manager()->radar_site()->id(),
+         scwx::util::TimePoint(radial->second->modified_julian_date(),
+                               radial->second->collection_time()));
+      if (!current.has_value())
+      {
+         return nullptr;
+      }
+      motion = current->motion_;
+   }
+
+   return storm::GetVelocityScan(
+      radarData, stormMotion_->dealias(), motion, elevationCut_);
+}
+
+// FORK: Corrected velocity needs more than 8 bits
+std::uint16_t Level2ProductView::Impl::GetLastVelocityLevel() const
+{
+   static constexpr std::uint16_t kLast8_  = 255;
+   static constexpr std::uint16_t kLast16_ = 1023;
+   return momentDataBlock0_->data_word_size() == kDataWordSize8_ ? kLast8_ :
+                                                                   kLast16_;
 }
 
 void Level2ProductView::Impl::ComputeEdgeValue()
@@ -1686,6 +1804,7 @@ Level2ProductView::GetDataLevelCode(std::uint16_t level) const
    {
    case common::Level2Product::Reflectivity:
    case common::Level2Product::Velocity:
+   case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::DifferentialReflectivity:
    case common::Level2Product::DifferentialPhase:
@@ -1738,6 +1857,7 @@ std::optional<float> Level2ProductView::GetDataValue(std::uint16_t level) const
    {
    case common::Level2Product::Reflectivity:
    case common::Level2Product::Velocity:
+   case common::Level2Product::StormRelativeVelocity: // FORK
    case common::Level2Product::SpectrumWidth:
    case common::Level2Product::DifferentialReflectivity:
    case common::Level2Product::DifferentialPhase:

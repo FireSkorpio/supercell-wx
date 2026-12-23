@@ -36,6 +36,8 @@ public:
    [[nodiscard]] settings::SettingsVariable<bool>& panel_outline() const;
    // Tilt, smoothing, threshold and map style change on every panel at once
    [[nodiscard]] settings::SettingsVariable<bool>& link_panels() const;
+   // Correct velocity that wrapped around
+   [[nodiscard]] settings::SettingsVariable<bool>& dealias_velocity() const;
    [[nodiscard]] settings::SettingsVariable<bool>& warnings_window() const;
    // "x,y,width,height" inside the map area
    [[nodiscard]] settings::SettingsVariable<std::string>&

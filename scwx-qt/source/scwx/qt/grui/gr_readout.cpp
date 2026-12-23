@@ -1,11 +1,13 @@
 #include <scwx/qt/grui/gr_readout.hpp>
 #include <scwx/common/color_table.hpp>
 #include <scwx/qt/config/radar_site.hpp>
+#include <scwx/qt/manager/timeline_manager.hpp>
 #include <scwx/qt/map/map_widget.hpp>
 #include <scwx/qt/settings/unit_settings.hpp>
 #include <scwx/qt/types/unit_types.hpp>
 #include <scwx/qt/util/geographic_lib.hpp>
 #include <scwx/qt/view/radar_product_view.hpp>
+#include <scwx/util/time.hpp>
 #include <scwx/wsr88d/wsr88d_types.hpp>
 
 #include <algorithm>
@@ -256,6 +258,21 @@ std::pair<QString, QString> GetSweepRange(const map::MapWidget& map)
    }
 
    return {FormatValue(*view, *maximum), FormatValue(*view, *minimum)};
+}
+
+std::chrono::system_clock::time_point GetSweepTime(const map::MapWidget& map)
+{
+   static constexpr std::chrono::system_clock::time_point kNone_ {};
+
+   if (const auto view = map.radar_product_view();
+       view != nullptr && view->sweep_time() != kNone_)
+   {
+      return view->sweep_time();
+   }
+
+   const auto selected =
+      manager::TimelineManager::Instance()->GetSelectedTime();
+   return selected != kNone_ ? selected : scwx::util::time::now();
 }
 
 QString GetMapScale(double latitude, double zoom)
