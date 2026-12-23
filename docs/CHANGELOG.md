@@ -2,6 +2,25 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Hurricanes
+
+Added to the Outlooks tab, from the National Hurricane Center:
+
+- Storm tracks: the forecast cone and track of every storm in the Atlantic and the
+  eastern Pacific, with its strength at each point, and the coasts with hurricane and
+  tropical storm watches and warnings.
+- Wind fields: where winds are over 39, 58 and 74 mph now, and in the forecast.
+- Next 7 days: where storms may form, with the chances.
+- The discussion of each storm, or the outlook for the tropics when there is none.
+- Pointing at a place on a track says when the storm is there, and how strong.
+- Past storms too, for the time on screen.
+
+Limits:
+
+- Past storms go back to 2008, their wind fields to 2009. Past 7-day outlooks
+  go back to May 2023.
+- Checked live only without a storm, because there was none in December.
+
 ## Rain and climate outlooks
 
 Added to the Outlooks tab:

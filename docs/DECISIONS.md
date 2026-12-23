@@ -290,6 +290,19 @@ also has the watches, discussions and texts, live and past.
   data. Closing the app goes back to the radar first, so that the window remembers the
   right panels.
 
+## Hurricanes
+
+- NHC has a list of the active storms (`CurrentStorms.json`) that names zipped
+  shapefiles with the cone, track, coastal warnings and wind fields. They are free and
+  need no key.
+- Past storms use the same files, which stay on the server. A list of all storms says
+  which ones there were at a time. The files are numbered and have no times in their
+  names, so the app guesses the number from the start of the storm and looks closer
+  from there. The page that lists them takes about ten seconds for each storm.
+- Updates between two full advisories have the same forecast and are left out.
+- Cone, winds and coasts have the usual colors of NHC, but tropical storm warnings are
+  a lighter blue to be seen on the dark map.
+
 ## Rain and climate outlooks
 
 - WPC has GeoJSON files of the latest excessive rainfall outlooks. Past ones come from
