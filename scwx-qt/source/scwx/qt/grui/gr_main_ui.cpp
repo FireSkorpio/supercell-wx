@@ -7,6 +7,7 @@
 #include <scwx/qt/grui/gr_product_panel.hpp>
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/grui/gr_readout.hpp>
+#include <scwx/qt/grui/gr_report_manager.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/grui/gr_storm_manager.hpp>
 #include <scwx/qt/grui/gr_storm_motion.hpp>
@@ -382,6 +383,7 @@ public:
    std::shared_ptr<ChaserManager> chaserManager_ {ChaserManager::Instance()};
    std::shared_ptr<StormManager>  stormManager_ {StormManager::Instance()};
    std::shared_ptr<StormMotion>   stormMotion_ {StormMotion::Instance()};
+   std::shared_ptr<ReportManager> reportManager_ {ReportManager::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
    ChasersPanel*      chasersPanel_ {nullptr};
@@ -401,6 +403,8 @@ public:
    QAction* showRadarAction_ {nullptr};
    QAction* chasersAction_ {nullptr};
    QAction* interceptAction_ {nullptr};
+   QAction* hailMarkersAction_ {nullptr};
+   QAction* rotationMarkersAction_ {nullptr};
    QAction* reportsAction_ {nullptr};
    QAction* stormTracksAction_ {nullptr};
    QAction* stormTracksPastAction_ {nullptr};
@@ -516,6 +520,8 @@ MainUi::MainUi(MainUiHost host) :
            this,
            [this]() { Refresh(); });
    p->chaserManager_->Start();
+   p->reportManager_->Start();
+   p->stormManager_->RefreshMarkers();
 
    connect(p->stormMotion_.get(),
            &StormMotion::Changed,
@@ -528,6 +534,7 @@ MainUi::MainUi(MainUiHost host) :
 MainUi::~MainUi()
 {
    p->stormMotion_->Shutdown();
+   p->reportManager_->Shutdown();
    p->stormManager_->Shutdown();
    p->chaserManager_->Shutdown();
 }
@@ -793,18 +800,42 @@ void MainUi::Impl::BuildToolBar()
             types::LayerType::Radar, std::monostate {}, checked);
       },
       true);
-   AddToolNotBuilt(icon::kHail, tr("Hail icons"),
-      tr("Marks storms that likely have hail."));
-   AddToolNotBuilt(icon::kRotation, tr("Rotation icons"),
-      tr("Marks storms with rotation, and tornado signatures."));
+   hailMarkersAction_ = AddTool(
+      icon::kHail,
+      tr("Hail markers"),
+      tr("Marks storms where the radar expects large hail, with the size. Live "
+         "only. The smallest size is in the Algorithms menu."),
+      [this](bool checked)
+      {
+         GrSettings::Instance().markers_hail().StageValue(checked);
+         stormManager_->RefreshMarkers();
+         self_->Refresh();
+      },
+      true);
+   rotationMarkersAction_ = AddTool(
+      icon::kRotation,
+      tr("Rotation and TVS markers"),
+      tr("A yellow circle is rotation, a red triangle a tornado vortex "
+         "signature. How strong it has to be is in the Algorithms menu."),
+      [this](bool checked)
+      {
+         GrSettings::Instance().markers_rotation().StageValue(checked);
+         stormManager_->RefreshMarkers();
+         self_->Refresh();
+      },
+      true);
    reportsAction_ = AddTool(
       icon::kReports,
-      tr("Storm reports from Spotter Network"),
-      tr("What spotters reported, such as hail, wind or a tornado."),
+      tr("Storm reports"),
+      tr("What people reported, such as hail, wind or a tornado. Round ones are "
+         "from the Weather Service, square ones from Spotter Network. The "
+         "Chasers menu can turn on just one of them."),
       [this](bool checked)
       {
          GrSettings::Instance().chaser_reports().StageValue(checked);
+         GrSettings::Instance().reports_enabled().StageValue(checked);
          chaserManager_->Refresh();
+         reportManager_->Refresh();
       },
       true);
    AddToolNotBuilt(icon::kPrecipType, tr("Color by precipitation type (T)"),
@@ -1439,6 +1470,49 @@ void MainUi::Impl::BuildAlgorithmsMenu(QMenu* menu)
                       .StageValue(checked);
                    self_->Refresh();
                 });
+   menu->addSeparator();
+   // The menu shows a check mark instead
+   hailMarkersAction_->setIconVisibleInMenu(false);
+   rotationMarkersAction_->setIconVisibleInMenu(false);
+   menu->addAction(hailMarkersAction_);
+   menu->addAction(rotationMarkersAction_);
+
+   const auto addChoices =
+      [this, menu](const QString&                            title,
+                   settings::SettingsVariable<std::int64_t>& variable,
+                   const std::vector<std::pair<std::int64_t, QString>>& choices)
+   {
+      QMenu* choiceMenu = MakeMenu(menu, title);
+      for (const auto& [value, text] : choices)
+      {
+         QAction* action = AddToggle(choiceMenu,
+                                     text,
+                                     [this, &variable, value](bool)
+                                     {
+                                        variable.StageValue(value);
+                                        stormManager_->RefreshMarkers();
+                                     });
+         connect(choiceMenu,
+                 &QMenu::aboutToShow,
+                 action,
+                 [action, &variable, value]()
+                 { action->setChecked(variable.GetStagedOrValue() == value); });
+      }
+   };
+   addChoices(tr("Hail Markers: &Smallest Size"),
+              GrSettings::Instance().markers_hail_hundredths(),
+              {{50, tr("0.50 in")},
+               {75, tr("0.75 in")},
+               {100, tr("1.00 in (severe)")},
+               {150, tr("1.50 in")},
+               {200, tr("2.00 in")}});
+   addChoices(tr("Rotation Markers: &Weakest"),
+              GrSettings::Instance().markers_rotation_rank(),
+              {{1, tr("Strength 1 (all)")},
+               {3, tr("Strength 3")},
+               {5, tr("Strength 5 (mesocyclone)")},
+               {7, tr("Strength 7")},
+               {10, tr("Strength 10")}});
 }
 
 void MainUi::Impl::BuildGisMenu(QMenu* menu)
@@ -1555,6 +1629,7 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
                        {
                           variable.StageValue(checked);
                           chaserManager_->Refresh();
+                          reportManager_->Refresh();
                           self_->Refresh();
                        });
    };
@@ -1564,6 +1639,11 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
       addSetting(tr("Team &Trails"), grSettings.chaser_trails());
    QAction* reportsAction =
       addSetting(tr("Spotter &Reports"), grSettings.chaser_reports());
+   QAction* officialAction = addSetting(tr("&Weather Service Reports"),
+                                        grSettings.reports_enabled());
+   QAction* otherReportsAction =
+      addSetting(tr("Weather Service: Also Snow, Rain and Other"),
+                 grSettings.reports_other());
    QAction* radarAction = addSetting(tr("Switch Radar While Following"),
                                      grSettings.chaser_follow_radar());
    radarAction->setToolTip(
@@ -1600,6 +1680,7 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
                       {
                          variable.StageValue(minutes);
                          chaserManager_->Refresh();
+                         reportManager_->Refresh();
                       });
          connect(minutesMenu,
                  &QMenu::aboutToShow,
@@ -1615,6 +1696,9 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
    addMinutes(tr("Mark Positions as Old &After"),
               grSettings.chaser_stale_minutes(),
               {5, 10, 15, 30, 60});
+   addMinutes(tr("Weather Service Reports: &Keep For"),
+              grSettings.reports_minutes(),
+              {30, 60, 120, 180, 360});
 
    menu->addSeparator();
    QAction* interceptAction = interceptPanel_->toggleViewAction();
@@ -1666,6 +1750,10 @@ void MainUi::Impl::BuildChasersMenu(QMenu* menu)
                  grSettings.chaser_trails().GetStagedOrValue());
               reportsAction->setChecked(
                  grSettings.chaser_reports().GetStagedOrValue());
+              officialAction->setChecked(
+                 grSettings.reports_enabled().GetStagedOrValue());
+              otherReportsAction->setChecked(
+                 grSettings.reports_other().GetStagedOrValue());
               radarAction->setChecked(
                  grSettings.chaser_follow_radar().GetStagedOrValue());
 
@@ -1908,7 +1996,12 @@ void MainUi::Impl::RefreshNow()
    chasersAction_->setChecked(
       GrSettings::Instance().chasers_enabled().GetStagedOrValue());
    reportsAction_->setChecked(
-      GrSettings::Instance().chaser_reports().GetStagedOrValue());
+      GrSettings::Instance().chaser_reports().GetStagedOrValue() ||
+      GrSettings::Instance().reports_enabled().GetStagedOrValue());
+   hailMarkersAction_->setChecked(
+      GrSettings::Instance().markers_hail().GetStagedOrValue());
+   rotationMarkersAction_->setChecked(
+      GrSettings::Instance().markers_rotation().GetStagedOrValue());
    stormTracksAction_->setChecked(past || forecast);
    stormTracksPastAction_->setChecked(past);
    stormTracksForecastAction_->setChecked(forecast);
@@ -2345,6 +2438,8 @@ void MainUi::Impl::SetPolling(bool enabled)
 
    polling_ = enabled;
    chaserManager_->SetPolling(enabled);
+   reportManager_->SetPolling(enabled);
+   stormManager_->SetPolling(enabled);
    self_->Refresh();
 }
 

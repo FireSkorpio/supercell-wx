@@ -69,6 +69,24 @@ public:
       stormTownMinutes_.SetMinimum(1);
       stormTownMinutes_.SetMaximum(kLongestMinutes_);
       stormUpdateKey_.SetDefault("F9");
+
+      markersHail_.SetDefault(true);
+      markersHailHundredths_.SetDefault(100);
+      markersRotation_.SetDefault(true);
+      markersRotationRank_.SetDefault(5);
+      reportsEnabled_.SetDefault(true);
+      reportsMinutes_.SetDefault(120);
+      reportsOther_.SetDefault(false);
+
+      static constexpr std::int64_t kMaxHundredths_    = 400;
+      static constexpr std::int64_t kStrongestRank_    = 25;
+      static constexpr std::int64_t kMaxReportMinutes_ = 360;
+      markersHailHundredths_.SetMinimum(1);
+      markersHailHundredths_.SetMaximum(kMaxHundredths_);
+      markersRotationRank_.SetMinimum(1);
+      markersRotationRank_.SetMaximum(kStrongestRank_);
+      reportsMinutes_.SetMinimum(1);
+      reportsMinutes_.SetMaximum(kMaxReportMinutes_);
    }
 
    settings::SettingsVariable<bool>        layoutEnabled_ {"layout_enabled"};
@@ -98,6 +116,13 @@ public:
    settings::SettingsVariable<std::int64_t> stormTownMiles_ {"storm_town_miles"};
    settings::SettingsVariable<std::int64_t> stormTownMinutes_ {"storm_town_minutes"};
    settings::SettingsVariable<std::string> stormUpdateKey_ {"storm_update_key"};
+   settings::SettingsVariable<bool> markersHail_ {"markers_hail"};
+   settings::SettingsVariable<std::int64_t> markersHailHundredths_ {"markers_hail_hundredths"};
+   settings::SettingsVariable<bool> markersRotation_ {"markers_rotation"};
+   settings::SettingsVariable<std::int64_t> markersRotationRank_ {"markers_rotation_rank"};
+   settings::SettingsVariable<bool> reportsEnabled_ {"reports_enabled"};
+   settings::SettingsVariable<std::int64_t> reportsMinutes_ {"reports_minutes"};
+   settings::SettingsVariable<bool> reportsOther_ {"reports_other"};
 };
 
 GrSettings::GrSettings() :
@@ -126,13 +151,55 @@ GrSettings::GrSettings() :
                       &p->interceptUseRotation_,
                       &p->stormTownMiles_,
                       &p->stormTownMinutes_,
-                      &p->stormUpdateKey_});
+                      &p->stormUpdateKey_,
+                      &p->markersHail_,
+                      &p->markersHailHundredths_,
+                      &p->markersRotation_,
+                      &p->markersRotationRank_,
+                      &p->reportsEnabled_,
+                      &p->reportsMinutes_,
+                      &p->reportsOther_});
    SetDefaults();
 }
 GrSettings::~GrSettings() = default;
 
 GrSettings::GrSettings(GrSettings&&) noexcept            = default;
 GrSettings& GrSettings::operator=(GrSettings&&) noexcept = default;
+
+settings::SettingsVariable<bool>& GrSettings::markers_hail() const
+{
+   return p->markersHail_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::markers_hail_hundredths() const
+{
+   return p->markersHailHundredths_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::markers_rotation() const
+{
+   return p->markersRotation_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::markers_rotation_rank() const
+{
+   return p->markersRotationRank_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::reports_enabled() const
+{
+   return p->reportsEnabled_;
+}
+
+settings::SettingsVariable<std::int64_t>& GrSettings::reports_minutes() const
+{
+   return p->reportsMinutes_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::reports_other() const
+{
+   return p->reportsOther_;
+}
 
 settings::SettingsVariable<bool>& GrSettings::layout_enabled() const
 {

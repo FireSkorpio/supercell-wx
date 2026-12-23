@@ -77,6 +77,28 @@ public:
    [[nodiscard]] settings::SettingsVariable<std::int64_t>&
    chaser_trail_minutes() const;
 
+   // Hail sizes from the radar on the map
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   markers_hail() const;
+   // Smallest hail size to mark, in hundredths of an inch
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   markers_hail_hundredths() const;
+   // Rotation and tornado signatures from the radar on the map
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   markers_rotation() const;
+   // Weakest rotation to mark, by strength rank. Signatures always show.
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   markers_rotation_rank() const;
+   // Weather Service storm reports on the map
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   reports_enabled() const;
+   // How long a report stays on the map
+   [[nodiscard]] settings::SettingsVariable<std::int64_t>&
+   reports_minutes() const;
+   // Also snow, rain, wind without a thunderstorm and the rest
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   reports_other() const;
+
    // Average speed along a straight line, for the intercept tool
    [[nodiscard]] settings::SettingsVariable<std::int64_t>&
    intercept_drive_mph() const;

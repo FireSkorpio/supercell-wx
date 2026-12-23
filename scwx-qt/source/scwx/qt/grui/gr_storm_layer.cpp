@@ -29,16 +29,30 @@ static constexpr ImU32 kRotation_  = IM_COL32(255, 80, 80, 255);
 static constexpr float kCellRadius_     = 5.0f;
 static constexpr float kSelectedRadius_ = 9.0f;
 
+static constexpr ImU32 kHailColor_ = IM_COL32(74, 222, 128, 255);
+static constexpr ImU32 kMeso_      = IM_COL32(255, 225, 70, 255);
+static constexpr ImU32 kTvs_       = IM_COL32(255, 40, 40, 255);
+
 struct StormSpot
 {
    ImVec2      position_ {};
    std::string id_ {};
 };
 
+/** A marker that only shows text. */
+struct MarkerSpot
+{
+   ImVec2  position_ {};
+   float   radius_ {};
+   QString text_ {};
+};
+
 class StormLayer::Impl
 {
 public:
    void DrawCells(ImDrawList* drawList);
+   void DrawHail(ImDrawList* drawList);
+   void DrawRotation(ImDrawList* drawList);
    void DrawTarget(ImDrawList* drawList) const;
    void DrawIntercept(ImDrawList* drawList) const;
 
@@ -49,6 +63,7 @@ public:
 
    MapProjection          projection_ {};
    std::vector<StormSpot> spots_ {};
+   std::vector<MarkerSpot> markers_ {}; // In drawing order
 
    common::Coordinate mousePlace_ {};
    std::string        handlerId_ {};
@@ -79,6 +94,7 @@ void StormLayer::Deinitialize()
 {
    logger_->debug("Deinitialize()");
    p->spots_.clear();
+   p->markers_.clear();
    DrawLayer::Deinitialize();
 }
 
@@ -86,18 +102,15 @@ void StormLayer::Render(const std::shared_ptr<map::MapContext>& mapContext,
                         const QMapLibre::CustomLayerRenderParameters& params)
 {
    p->spots_.clear();
-
-   if (!p->stormManager_->window_open() &&
-       !p->stormManager_->GetTarget().has_value())
-   {
-      return;
-   }
+   p->markers_.clear();
 
    p->projection_.Update(params);
 
    ImGuiFrameStart(mapContext);
    ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
+   p->DrawHail(drawList);
+   p->DrawRotation(drawList);
    if (p->stormManager_->window_open())
    {
       p->DrawCells(drawList);
@@ -117,6 +130,111 @@ void StormLayer::Impl::DrawLine(ImDrawList*   drawList,
 {
    drawList->AddLine(a, b, kBlack_, 5.0f);
    drawList->AddLine(a, b, color, 2.0f);
+}
+
+void StormLayer::Impl::DrawHail(ImDrawList* drawList)
+{
+   static constexpr float kMargin_      = 40.0f;
+   static constexpr float kSmallest_    = 7.0f;
+   static constexpr float kLargest_     = 14.0f;
+   static constexpr float kPixelsPerIn_ = 3.0f;
+
+   for (const storm::StormCell& cell : stormManager_->GetHailMarkers())
+   {
+      const ImVec2 point = projection_.Project(cell.position_);
+      if (!projection_.IsOnScreen(point, kMargin_))
+      {
+         continue;
+      }
+
+      const float size = std::clamp(
+         5.0f + static_cast<float>(cell.hail_->inches_) * kPixelsPerIn_,
+         kSmallest_,
+         kLargest_);
+      const ImVec2 top {point.x, point.y - size};
+      const ImVec2 right {point.x + size, point.y + size * 0.75f};
+      const ImVec2 left {point.x - size, point.y + size * 0.75f};
+      drawList->AddTriangle(top, right, left, kBlack_, 4.0f);
+      drawList->AddTriangleFilled(top, right, left, kHailColor_);
+
+      const std::string text =
+         storm::GetInchesText(cell.hail_->inches_);
+      DrawShadowedText(drawList,
+                       {point.x - ImGui::CalcTextSize(text.c_str()).x * 0.5f,
+                        point.y + size + 1.0f},
+                       kHailColor_,
+                       text.c_str());
+
+      markers_.push_back(
+         {point,
+          size + 2.0f,
+          QObject::tr("Hail up to %1, storm %2\n"
+                      "%3% chance of severe hail, %4% of any\n"
+                      "Expected by the radar, not seen by anyone")
+             .arg(GetHailSummary(cell))
+             .arg(QString::fromStdString(cell.id_))
+             .arg(cell.hail_->severePercent_)
+             .arg(cell.hail_->anyPercent_)});
+   }
+}
+
+void StormLayer::Impl::DrawRotation(ImDrawList* drawList)
+{
+   static constexpr float kMargin_ = 20.0f;
+   static constexpr float kRadius_ = 8.0f;
+
+   for (const storm::Rotation& rotation : stormManager_->GetRotationMarkers())
+   {
+      const ImVec2 point = projection_.Project(rotation.position_);
+      if (!projection_.IsOnScreen(point, kMargin_))
+      {
+         continue;
+      }
+      drawList->AddCircle(point, kRadius_, kBlack_, 0, 5.0f);
+      drawList->AddCircle(point, kRadius_, kMeso_, 0, 2.5f);
+      markers_.push_back(
+         {point,
+          kRadius_ + 3.0f,
+          QObject::tr("Rotation, strength %1\n%2 kt low down, %3 kt at most\n"
+                      "Near storm %4")
+             .arg(QString::fromStdString(rotation.rankText_))
+             .arg(rotation.lowLevelKnots_)
+             .arg(rotation.maxKnots_)
+             .arg(QString::fromStdString(rotation.stormId_))});
+   }
+
+   for (const storm::TornadoSignature& tvs : stormManager_->GetTvsMarkers())
+   {
+      const ImVec2 point = projection_.Project(tvs.position_);
+      if (!projection_.IsOnScreen(point, kMargin_))
+      {
+         continue;
+      }
+
+      // Upside down, as on other radar displays
+      static constexpr float kSize_ = 10.0f;
+      const ImVec2 bottom {point.x, point.y + kSize_};
+      const ImVec2 left {point.x - kSize_, point.y - kSize_ * 0.75f};
+      const ImVec2 right {point.x + kSize_, point.y - kSize_ * 0.75f};
+      drawList->AddTriangle(bottom, left, right, kBlack_, 6.0f);
+      drawList->AddTriangleFilled(bottom, left, right, kTvs_);
+      drawList->AddTriangle(bottom, left, right, kWhite_, 2.0f);
+
+      QString text =
+         tvs.elevated_ ?
+            QObject::tr("Elevated tornado vortex signature (ETVS)") :
+            QObject::tr("Tornado vortex signature (TVS)");
+      if (tvs.maxKnots_ > 0)
+      {
+         text += QObject::tr("\n%1 kt side to side low down, %2 kt at most")
+                    .arg(tvs.lowLevelKnots_)
+                    .arg(tvs.maxKnots_);
+      }
+      text += QObject::tr("\nNear storm %1\n"
+                          "Found by the radar, not a confirmed tornado")
+                 .arg(QString::fromStdString(tvs.stormId_));
+      markers_.push_back({point, kSize_ + 3.0f, text});
+   }
 }
 
 void StormLayer::Impl::DrawCells(ImDrawList* drawList)
@@ -324,7 +442,21 @@ bool StormLayer::RunMousePicking(
                            });
    if (it == p->spots_.cend())
    {
-      return false;
+      const auto marker = std::find_if(
+         p->markers_.crbegin(),
+         p->markers_.crend(),
+         [&](const MarkerSpot& spot)
+         {
+            return std::hypot(mouseLocalPos.x() - spot.position_.x,
+                              mouseLocalPos.y() - spot.position_.y) <=
+                   spot.radius_;
+         });
+      if (marker == p->markers_.crend())
+      {
+         return false;
+      }
+      util::tooltip::Show(marker->text_.toStdString(), mouseGlobalPos);
+      return true;
    }
 
    const auto& cells = p->stormManager_->cells();
