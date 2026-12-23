@@ -33,7 +33,9 @@ enum class Level2Product
    ClutterFilterPowerRemoved,
    StormRelativeVelocity, // FORK: worked out from Velocity
    NormalizedRotation,    // FORK: worked out from Velocity
-   VilDensity,            // FORK: worked out from every tilt of Reflectivity
+   EchoTops,              // FORK: worked out from every tilt of Reflectivity
+   Vil,                   // FORK: the same
+   VilDensity,            // FORK: the same
    SevereHailProbability, // FORK: the same
    HailSize,              // FORK: the same
    Unknown

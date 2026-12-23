@@ -13,6 +13,8 @@ namespace scwx::storm
 
 enum class ColumnProduct
 {
+   EchoTop,           // Kilometers above sea level
+   Vil,               // Kilograms per square meter
    VilDensity,        // Grams per cubic meter
    SevereHailPercent, // POSH
    HailInches         // MEHS
@@ -22,7 +24,10 @@ enum class ColumnProduct
 using VolumeScan =
    std::vector<std::pair<float, std::shared_ptr<wsr88d::rda::ElevationScan>>>;
 
-/** The strongest reflectivity of a tilt in each cell of the grid. */
+/** Hail is only worked out with the height of the freezing level. */
+bool NeedsFreezingLevel(ColumnProduct product);
+
+/** The reflectivity of a tilt in each cell of the grid. */
 TiltGrid GetTiltGrid(const wsr88d::rda::ElevationScan& scan,
                      float                             elevationDegrees);
 
