@@ -1,0 +1,12 @@
+; Probability of severe hail, made for this fork
+
+Units: %
+Step: 10
+
+Color4:   0   90  90  90   0
+Color4:  10   90 110 130 130
+Color4:  30    0 170 210 210
+Color4:  50  240 230   0 255
+Color4:  70  255 130   0 255
+Color4:  90  255   0   0 255
+Color4: 100  220   0 200 255

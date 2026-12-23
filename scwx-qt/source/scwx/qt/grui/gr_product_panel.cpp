@@ -66,6 +66,9 @@ static QString GetValueToolTip(const std::string& name)
        "Volume coverage pattern: the set of tilts the radar scans. 12, 212 and "
        "215 are for storms, 31 and 35 for clear air."},
       {"SMV", "Storm motion, used for storm relative velocity"},
+      {"0/-20C",
+       "How high the air is at 0 and at -20 degrees Celsius, above sea level. "
+       "POSH and MEHS are worked out with it."},
       {"Tilt", "How far up the radar looks"},
       {"Max", "Highest value in this scan"},
       {"Min", "Lowest value in this scan"},
@@ -139,7 +142,7 @@ ProductPanel::ProductPanel(QWidget* parent) :
    };
 
    addHeading(tr("INFO"));
-   addValues({"Site", "VST", "Prod", "VCP", "SMV", "Tilt"});
+   addValues({"Site", "VST", "Prod", "VCP", "SMV", "0/-20C", "Tilt"});
 
    addHeading(tr("PRODUCT"));
 
@@ -255,6 +258,14 @@ void ProductPanel::Update(map::MapWidget* map)
                         stormMotion_->Get(radarSite->id(),
                                           GetSweepTime(*map)) :
                         std::nullopt);
+   UpdateFreezingLevel(
+      radarSite != nullptr && active != nullptr &&
+            (active->level2_ == common::Level2Product::SevereHailProbability ||
+             active->level2_ == common::Level2Product::HailSize) ?
+         freezingLevels_->Get(radarSite->id(),
+                              {radarSite->latitude(), radarSite->longitude()},
+                              GetSweepTime(*map)) :
+         std::nullopt);
 
    const std::optional<float> elevation =
       (map != nullptr) ? map->GetElevation() : std::nullopt;
@@ -323,6 +334,36 @@ void ProductPanel::UpdateStormMotion(
                                   tr("Average of all storms, from the radar.");
    value->setToolTip(MakeToolTip(
       tr("Storm motion: where storms come from, and how fast"), source));
+}
+
+void ProductPanel::UpdateFreezingLevel(
+   const std::optional<FreezingLevels::Current>& level)
+{
+   using Source = FreezingLevels::Source;
+
+   QLabel* value = values_.at("0/-20C");
+   value->setText(level.has_value() ? GetFreezingLevelText(level->level_) :
+                                      kEmpty_);
+
+   // Stands out while it was set by hand
+   const bool    own   = level.has_value() && level->source_ == Source::Hand;
+   const QString style = own ? QStringLiteral(".QLabel { color: %1; }")
+                                  .arg(color::kAccent) :
+                               QString {};
+   if (value->styleSheet() != style)
+   {
+      value->setStyleSheet(style);
+   }
+
+   const QString source =
+      !level.has_value() ?
+         tr("Shown while the panel has POSH or MEHS.") :
+      level->source_ == Source::Hand ?
+         tr("Set by hand in Algorithms, Environment Settings.") :
+      level->source_ == Source::Radar ?
+         tr("What the radar uses for its own hail numbers.") :
+         tr("From the nearest weather balloons.");
+   value->setToolTip(MakeToolTip(GetValueToolTip("0/-20C"), source));
 }
 
 void ProductPanel::UpdateTilts(const std::vector<Tilt>& tilts)

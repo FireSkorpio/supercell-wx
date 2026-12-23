@@ -10,6 +10,7 @@
 #include <scwx/qt/grui/gr_report_manager.hpp>
 #include <scwx/qt/grui/gr_settings.hpp>
 #include <scwx/qt/grui/gr_storm_manager.hpp>
+#include <scwx/qt/grui/gr_freezing_level.hpp>
 #include <scwx/qt/grui/gr_storm_motion.hpp>
 #include <scwx/qt/grui/gr_theme.hpp>
 #include <scwx/qt/grui/gr_warnings_window.hpp>
@@ -43,6 +44,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QDoubleSpinBox>
 #include <QFontDatabase>
 #include <QGridLayout>
@@ -259,6 +261,7 @@ public:
    void ApplyPanelPreset(const PanelPreset& preset);
    void EditThreshold();
    void EditStormMotion();
+   void EditEnvironment();
    void FollowChaser();
    void ResetZoom();
    void SaveAsPanelDefault();
@@ -383,6 +386,7 @@ public:
    std::shared_ptr<ChaserManager> chaserManager_ {ChaserManager::Instance()};
    std::shared_ptr<StormManager>  stormManager_ {StormManager::Instance()};
    std::shared_ptr<StormMotion>   stormMotion_ {StormMotion::Instance()};
+   std::shared_ptr<FreezingLevels> freezingLevels_ {FreezingLevels::Instance()};
    std::shared_ptr<ReportManager> reportManager_ {ReportManager::Instance()};
 
    ProductPanel*      productPanel_ {nullptr};
@@ -527,12 +531,17 @@ MainUi::MainUi(MainUiHost host) :
            &StormMotion::Changed,
            this,
            [this]() { Refresh(); });
+   connect(p->freezingLevels_.get(),
+           &FreezingLevels::Changed,
+           this,
+           [this]() { Refresh(); });
 
    Refresh();
 }
 
 MainUi::~MainUi()
 {
+   p->freezingLevels_->Shutdown();
    p->stormMotion_->Shutdown();
    p->reportManager_->Shutdown();
    p->stormManager_->Shutdown();
@@ -1445,7 +1454,10 @@ void MainUi::Impl::BuildDerivedMenu(QMenu* menu)
 
 void MainUi::Impl::BuildAlgorithmsMenu(QMenu* menu)
 {
-   AddNotBuilt(menu, tr("Environment Settings..."));
+   menu->addAction(tr("Environment Settings..."),
+                   self_,
+                   [this]() { EditEnvironment(); })
+      ->setToolTip(tr("How high the freezing level is, for POSH and MEHS"));
    AddNotBuilt(menu, tr("Algorithm Settings..."));
    AddNotBuilt(menu, tr("MDA Settings..."));
    menu->addSeparator();
@@ -2367,6 +2379,119 @@ void MainUi::Impl::EditStormMotion()
    }
 }
 
+void MainUi::Impl::EditEnvironment()
+{
+   static constexpr double kUsualZero_    = 13.0;
+   static constexpr double kUsualMinus20_ = 23.0;
+   static constexpr double kHighest_      = 40.0;
+   static constexpr double kStep_         = 0.5;
+   static constexpr double kLeastApart_   = 1.0;
+
+   using Source = FreezingLevels::Source;
+
+   const map::MapWidget* map  = host_.activeMap_();
+   const auto            site = map != nullptr ? map->GetRadarSite() : nullptr;
+   const auto            current =
+      site != nullptr ?
+                    freezingLevels_->Get(site->id(),
+                              {site->latitude(), site->longitude()},
+                              GetSweepTime(*map)) :
+                    std::nullopt;
+   const bool byHand = freezingLevels_->by_hand();
+
+   QDialog dialog {host_.window_};
+   dialog.setWindowTitle(tr("Environment Settings"));
+
+   auto* layout       = new QGridLayout(&dialog);
+   auto* automaticBox = new QRadioButton(tr("Automatic"), &dialog);
+   auto* handBox      = new QRadioButton(tr("Set by hand"), &dialog);
+   auto* zeroBox      = new QDoubleSpinBox(&dialog);
+   auto* minus20Box   = new QDoubleSpinBox(&dialog);
+   auto* buttons      = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+   const auto makeNote = [&dialog](const QString& text)
+   {
+      auto* note = new QLabel(text, &dialog);
+      note->setStyleSheet(
+         QStringLiteral(".QLabel { color: %1; }").arg(color::kMuted));
+      return note;
+   };
+
+   const QString automaticText =
+      !current.has_value() || current->source_ == Source::Hand ?
+         tr("From the radar when live, or else from weather balloons") :
+      current->source_ == Source::Radar ?
+         tr("From the radar: %1").arg(GetFreezingLevelText(current->level_)) :
+         tr("From weather balloons: %1")
+            .arg(GetFreezingLevelText(current->level_));
+
+   for (QDoubleSpinBox* box : {zeroBox, minus20Box})
+   {
+      box->setDecimals(1);
+      box->setSingleStep(kStep_);
+      box->setSuffix(tr(" kft"));
+      box->setEnabled(byHand);
+      connect(handBox, &QRadioButton::toggled, box, &QWidget::setEnabled);
+   }
+   zeroBox->setPrefix(QStringLiteral("0 \u00b0C: "));
+   minus20Box->setPrefix(QStringLiteral("-20 \u00b0C: "));
+   zeroBox->setRange(0.0, kHighest_ - kLeastApart_);
+   minus20Box->setRange(kLeastApart_, kHighest_);
+   zeroBox->setValue(current.has_value() ?
+                        GetKilofeet(current->level_.zeroMeters_) :
+                        kUsualZero_);
+   minus20Box->setValue(current.has_value() ?
+                           GetKilofeet(current->level_.minus20Meters_) :
+                           kUsualMinus20_);
+
+   automaticBox->setChecked(!byHand);
+   handBox->setChecked(byHand);
+
+   layout->addWidget(automaticBox, 0, 0);
+   layout->addWidget(makeNote(automaticText), 0, 1, 1, 2);
+   layout->addWidget(handBox, 1, 0);
+   layout->addWidget(zeroBox, 1, 1);
+   layout->addWidget(minus20Box, 1, 2);
+   layout->addWidget(
+      makeNote(tr("How high the air is this cold, above sea level. This "
+                  "changes POSH and MEHS on every panel.\nSet by hand, it "
+                  "stays the same for every radar and time until the app "
+                  "closes.")),
+      2,
+      0,
+      1,
+      3);
+   layout->addWidget(buttons, 3, 0, 1, 3);
+
+   // It is always colder higher up
+   connect(zeroBox,
+           &QDoubleSpinBox::valueChanged,
+           minus20Box,
+           [minus20Box](double value)
+           { minus20Box->setMinimum(value + kLeastApart_); });
+   minus20Box->setMinimum(zeroBox->value() + kLeastApart_);
+
+   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+   if (dialog.exec() != QDialog::Accepted)
+   {
+      return;
+   }
+
+   if (handBox->isChecked())
+   {
+      freezingLevels_->SetByHand(
+         {.zeroMeters_    = GetMetersFromKilofeet(zeroBox->value()),
+          .minus20Meters_ = GetMetersFromKilofeet(minus20Box->value())});
+   }
+   else
+   {
+      freezingLevels_->SetAutomatic();
+   }
+}
+
 void MainUi::Impl::Zoom(double delta)
 {
    const map::MapWidget* activeMap = host_.activeMap_();
@@ -2440,6 +2565,7 @@ void MainUi::Impl::SetPolling(bool enabled)
    chaserManager_->SetPolling(enabled);
    reportManager_->SetPolling(enabled);
    stormManager_->SetPolling(enabled);
+   freezingLevels_->SetPolling(enabled);
    self_->Refresh();
 }
 

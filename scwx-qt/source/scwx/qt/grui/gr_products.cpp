@@ -34,12 +34,16 @@ static const std::vector<Product> kProducts_ {
     Level2::Unknown,
     Level3::VerticallyIntegratedLiquid,
     "How much water is in the whole column of the storm. High values can mean hail."},
-   {"VILD", "VIL Density", Level2::Unknown, std::nullopt,
-    "VIL divided by the height of the storm. Helps to spot large hail."},
-   {"POSH", "Probability of Severe Hail", Level2::Unknown, std::nullopt,
-    "The chance that a storm has severe hail."},
-   {"MEHS", "Maximum Expected Hail Size", Level2::Unknown, std::nullopt,
-    "The largest hail to expect from a storm."},
+   {"VILD", "VIL Density", Level2::VilDensity, std::nullopt,
+    "VIL divided by the height of the storm. Helps to spot large hail: from "
+    "about 3.5 severe hail is likely."},
+   {"POSH", "Probability of Severe Hail", Level2::SevereHailProbability,
+    std::nullopt,
+    "The chance of hail of an inch or more, from how strong the storm is above "
+    "the freezing level."},
+   {"MEHS", "Maximum Expected Hail Size", Level2::HailSize, std::nullopt,
+    "The largest hail to expect, from how strong the storm is above the "
+    "freezing level. Real hail is often smaller."},
    {"NROT", "Normalized Rotation", Level2::NormalizedRotation, std::nullopt,
     "How strong rotation is, adjusted for the distance from the radar. "
     "1 is significant and 2.5 extreme. Positive turns counterclockwise, like "
