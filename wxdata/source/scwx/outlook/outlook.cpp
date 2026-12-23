@@ -1,5 +1,7 @@
 #include <scwx/outlook/outlook.hpp>
+#include <scwx/outlook/climate_outlook.hpp>
 #include <scwx/outlook/geo_shapes.hpp>
+#include <scwx/outlook/rain_outlook.hpp>
 #include <scwx/util/logger.hpp>
 #include <scwx/util/time.hpp>
 
@@ -149,21 +151,26 @@ static TimePoint GetTime(const boost::json::object& properties,
    return time.has_value() ? TimePoint {*time} : TimePoint {};
 }
 
+void AddArea(Outlook& outlook, Area area)
+{
+   const auto it =
+      std::ranges::find(outlook.areas_, area.label_, &Area::label_);
+   if (it != outlook.areas_.end())
+   {
+      std::ranges::move(area.shapes_, std::back_inserter(it->shapes_));
+      return;
+   }
+   outlook.areas_.push_back(std::move(area));
+}
+
 static void AddArea(Outlook&           outlook,
                     const std::string& label,
                     Hazard             hazard,
                     std::vector<Shape> shapes)
 {
-   Area       area = MakeArea(label, hazard);
-   const auto it =
-      std::ranges::find(outlook.areas_, area.label_, &Area::label_);
-   if (it != outlook.areas_.end())
-   {
-      std::ranges::move(shapes, std::back_inserter(it->shapes_));
-      return;
-   }
+   Area area    = MakeArea(label, hazard);
    area.shapes_ = std::move(shapes);
-   outlook.areas_.push_back(std::move(area));
+   AddArea(outlook, std::move(area));
 }
 
 std::optional<Outlook> ParseSpcOutlook(std::string_view text, Hazard hazard)
@@ -286,6 +293,66 @@ static std::vector<Product> MakeProducts()
    {
       add(day, kThirdDay_[1], "SWOD48");
    }
+
+   static constexpr int kLastRainDay_ = 5;
+   for (int day = 1; day <= kLastRainDay_; ++day)
+   {
+      products.push_back({.id_     = fmt::format("wpc{}rain", day),
+                          .center_ = Center::Wpc,
+                          .hazard_ = Hazard::ExcessiveRain,
+                          .day_    = day,
+                          .period_ = fmt::format("Day {}", day),
+                          .name_   = "Excessive rain",
+                          .textId_ = "QPFERD"});
+   }
+
+   const auto addClimate = [&](const std::string& id,
+                               const std::string& period,
+                               const std::string& textId,
+                               const std::string& temperatureLayer,
+                               const std::string& precipitationLayer,
+                               int                season = 0)
+   {
+      Product product {.id_     = "cpc" + id + "temp",
+                       .center_ = Center::Cpc,
+                       .hazard_ = Hazard::Temperature,
+                       .period_ = period,
+                       .name_   = "Temperature",
+                       .textId_ = textId,
+                       .layer_  = temperatureLayer,
+                       .season_ = season};
+      products.push_back(product);
+      product.id_     = "cpc" + id + "prcp";
+      product.hazard_ = Hazard::Precipitation;
+      product.name_   = "Precipitation";
+      product.layer_  = precipitationLayer;
+      products.push_back(product);
+   };
+   addClimate("6",
+              "6-10 days",
+              "PMDMRD",
+              "cpc_6_10_day_outlk/MapServer/0",
+              "cpc_6_10_day_outlk/MapServer/1");
+   addClimate("8",
+              "8-14 days",
+              "PMDMRD",
+              "cpc_8_14_day_outlk/MapServer/0",
+              "cpc_8_14_day_outlk/MapServer/1");
+   addClimate("month",
+              "Next month",
+              "PMD30D",
+              "cpc_mthly_temp_outlk/MapServer/0",
+              "cpc_mthly_precip_outlk/MapServer/0");
+   static constexpr int kSeasons_ = 13;
+   for (int season = 1; season <= kSeasons_; ++season)
+   {
+      addClimate(fmt::format("season{}", season),
+                 "3 months",
+                 "PMD90D",
+                 fmt::format("cpc_sea_temp_outlk/MapServer/{}", season - 1),
+                 fmt::format("cpc_sea_precip_outlk/MapServer/{}", season - 1),
+                 season);
+   }
    return products;
 }
 
@@ -300,6 +367,11 @@ const Product& GetProduct(std::string_view id)
    const auto& products = GetProducts();
    const auto  it       = std::ranges::find(products, id, &Product::id_);
    return it != products.cend() ? *it : products.front();
+}
+
+bool HasArchive(const Product& product)
+{
+   return product.center_ != Center::Cpc;
 }
 
 static std::string GetSpcUrl(const Product& product)
@@ -318,6 +390,15 @@ static std::string GetSpcUrl(const Product& product)
 std::optional<Outlook> DownloadOutlook(const Product&           product,
                                        const std::atomic<bool>& running)
 {
+   if (product.center_ == Center::Wpc)
+   {
+      return DownloadWpcOutlook(product, running);
+   }
+   if (product.center_ == Center::Cpc)
+   {
+      return DownloadCpcOutlook(product, running);
+   }
+
    const auto text = Download(GetSpcUrl(product), {}, running);
    return text.has_value() ? ParseSpcOutlook(*text, product.hazard_) :
                              std::nullopt;
@@ -366,6 +447,15 @@ std::optional<Outlook> DownloadPastOutlook(const Product&           product,
                                            TimePoint                time,
                                            const std::atomic<bool>& running)
 {
+   if (product.center_ == Center::Wpc)
+   {
+      return DownloadPastWpcOutlook(product, time, running);
+   }
+   if (!HasArchive(product))
+   {
+      return std::nullopt;
+   }
+
    for (const auto& issuance : GetArchiveIssuances(product.day_, time))
    {
       const auto text =

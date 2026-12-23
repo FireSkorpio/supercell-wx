@@ -44,6 +44,7 @@ struct Outlook
    TimePoint         issued_ {};
    TimePoint         begin_ {};
    TimePoint         end_ {};
+   std::string       period_ {}; // "Jan to Mar 2027", instead of hours
    std::string       note_ {};  // "Less than 2% all areas", when there is one
    std::vector<Area> areas_ {}; // In drawing order
 
@@ -52,7 +53,9 @@ struct Outlook
 
 enum class Center
 {
-   Spc
+   Spc, // Storm Prediction Center
+   Wpc, // Weather Prediction Center
+   Cpc  // Climate Prediction Center
 };
 
 enum class Hazard
@@ -61,7 +64,10 @@ enum class Hazard
    Tornado,
    Wind,
    Hail,
-   AnySevere
+   AnySevere,
+   ExcessiveRain,
+   Temperature,
+   Precipitation
 };
 
 /** A map that can be shown. */
@@ -74,12 +80,20 @@ struct Product
    std::string period_ {}; // "Day 1"
    std::string name_ {};   // "Tornado"
    std::string textId_ {}; // Name of the text that goes with it, "SWODY1"
+   std::string layer_ {};  // On the map service, for the climate outlooks
+   int         season_ {0}; // 1 for the next three months, 2 a month later
 };
 
 /** In the order of the menu. */
 const std::vector<Product>& GetProducts();
 /** The first one when there is none with this id. */
 const Product& GetProduct(std::string_view id);
+
+/** Whether past ones can be downloaded. */
+bool HasArchive(const Product& product);
+
+/** Joins areas with the same label. */
+void AddArea(Outlook& outlook, Area area);
 
 /** Reads the GeoJSON files of the Storm Prediction Center. */
 std::optional<Outlook> ParseSpcOutlook(std::string_view text, Hazard hazard);
