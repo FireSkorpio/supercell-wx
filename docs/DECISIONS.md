@@ -289,3 +289,13 @@ also has the watches, discussions and texts, live and past.
 - The tab hides the radar maps instead of closing them, so they keep their place and
   data. Closing the app goes back to the radar first, so that the window remembers the
   right panels.
+
+## Rain and climate outlooks
+
+- WPC has GeoJSON files of the latest excessive rainfall outlooks. Past ones come from
+  Iowa State as a zipped shapefile, the only format it has them in. `shapefile.cpp`
+  reads the polygons and the table, about 200 lines. Zip files were already handled by
+  the app. Older than 2018 was not tried, except for May 2015, which it does not have.
+- CPC outlooks come from the map service of the Weather Service. It can simplify the
+  shapes to 0.03 degrees, which brings one map from 12 MB to about 0.6 MB.
+- "Equal chances" is dark gray instead of the white that CPC uses, for the dark map.

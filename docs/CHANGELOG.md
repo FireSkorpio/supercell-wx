@@ -2,6 +2,20 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Rain and climate outlooks
+
+Added to the Outlooks tab:
+
+- Excessive rainfall outlooks of the Weather Prediction Center for days 1 to 5, with
+  the discussion. For past events too, back to at least 2018.
+- Temperature and precipitation outlooks of the Climate Prediction Center for 6 to 10
+  days, 8 to 14 days, next month, and three months at a time up to a year ahead.
+
+Limits:
+
+- Climate outlooks are only available live. In the past, the tab shows the discussion
+  of that time and says that there is no map.
+
 ## Data tabs and SPC outlooks
 
 Added:
