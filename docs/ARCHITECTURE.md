@@ -148,10 +148,21 @@ the window is open or a storm is selected. The first two have no Qt in them and 
 
 The first two have no Qt in them and are tested in `test/source/scwx/storm/`.
 
+## VIL density, MEHS and POSH
+
+1. `wxdata/.../storm/hail.cpp` puts the tilts on a grid and works out VIL, echo top and hail per column.
+2. `wxdata/.../storm/column_scan.cpp` makes a sweep out of the result, and keeps it while it is used.
+3. `wxdata/.../storm/freezing_level.cpp` reads the 0 and -20 C heights from the radar's hail table or from
+   weather balloons.
+4. `grui/gr_freezing_level.cpp` picks which of those to use, or the heights set by hand.
+5. `view/level2_product_view.cpp` collects all tilts of the scan and shows the result (marked `FORK:`).
+
+The first three have no Qt in them. `hail` and `freezing_level` are tested in `test/source/scwx/storm/`.
+
 ## Color tables
 
 `wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
-`scwx-qt/res/palettes/wct/`, ours (NROT) in `scwx-qt/res/palettes/fork/`, and
+`scwx-qt/res/palettes/wct/`, ours (NROT, VILD, MEHS, POSH) in `scwx-qt/res/palettes/fork/`, and
 `settings/palette_settings.cpp` maps each product to a default.
 
 ## Settings and saved files
@@ -190,7 +201,7 @@ uses it for GR placefiles in `wxdata`.) The rules:
 | Milestone | Upstream files | Why |
 |---|---|---|
 | Dark look and GR-style layout | `main/main_window.cpp`, `main/theme.cpp`, `manager/settings_manager.cpp`, `map/map_widget.*`, `map/map_provider.cpp`, `map/overlay_layer.cpp`, `scwx-qt.cmake` | Start our interface, apply the dark theme, save our settings, read values under the cursor |
-| Level 2 extras (storm relative velocity, dealiasing, rotation) | `view/level2_product_view.cpp`, `view/radar_product_view.*`, `map/color_table_layer.cpp`, `common/products.*`, `rpg/product_description_block.*`, `rda/digital_radar_data_generic.*` | Let a panel show a product we compute ourselves, read the Nyquist velocity and the radar's storm motion |
+| Level 2 extras (storm relative velocity, dealiasing, rotation, hail) | `view/level2_product_view.cpp`, `view/radar_product_view.*`, `map/color_table_layer.cpp`, `common/products.*`, `rpg/product_description_block.*`, `rda/digital_radar_data_generic.*` | Let a panel show a product we compute ourselves, read the Nyquist velocity and the radar's storm motion |
 | Chasers | `main/main_window.cpp`, `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Change the radar while following, add the layer |
 | Storms and intercept | `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Add the layer, build in the town list |
 | New map layers (lightning and others) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |

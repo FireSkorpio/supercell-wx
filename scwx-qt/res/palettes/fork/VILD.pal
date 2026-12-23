@@ -1,0 +1,16 @@
+; VIL density, made for this fork
+; Severe hail becomes likely from about 3.5
+
+Units: G/M3
+Step: 0.5
+
+Color4: 0.0   90  90  90   0
+Color4: 0.5  100 100 100  90
+Color4: 1.0    0 140 200 200
+Color4: 2.0    0 190  90 235
+Color4: 3.0  240 230   0 255
+Color4: 3.5  255 150   0 255
+Color4: 4.0  255   0   0 255
+Color4: 5.0  210   0 160 255
+Color4: 6.0  170  80 255 255
+Color4: 8.0  255 255 255 255

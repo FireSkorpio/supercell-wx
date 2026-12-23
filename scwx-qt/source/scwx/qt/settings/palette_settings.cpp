@@ -11,7 +11,7 @@ namespace scwx::qt::settings
 
 static const std::string logPrefix_ = "scwx::qt::settings::palette_settings";
 
-static const std::array<std::string, 19> kPaletteKeys_ { // FORK: NROT
+static const std::array<std::string, 22> kPaletteKeys_ { // FORK: NROT to MEHS
    // Level 2 / Common Products
    "BR",
    "BV",
@@ -32,6 +32,9 @@ static const std::array<std::string, 19> kPaletteKeys_ { // FORK: NROT
    "SRV",
    "VIL",
    "NROT", // FORK
+   "VILD", // FORK
+   "POSH", // FORK
+   "MEHS", // FORK
    "???"};
 
 static const std::unordered_map<std::string, std::string> kDefaultPalettes_ {
@@ -55,6 +58,9 @@ static const std::unordered_map<std::string, std::string> kDefaultPalettes_ {
    {"STPIN", ""},
    {"VIL", ":/res/palettes/wct/VIL.pal"},
    {"NROT", ":/res/palettes/fork/NROT.pal"}, // FORK
+   {"VILD", ":/res/palettes/fork/VILD.pal"}, // FORK
+   {"POSH", ":/res/palettes/fork/POSH.pal"}, // FORK
+   {"MEHS", ":/res/palettes/fork/MEHS.pal"}, // FORK
    {"???", ":/res/palettes/wct/Default16.pal"}};
 
 static const std::map<
