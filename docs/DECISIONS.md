@@ -272,3 +272,20 @@ storm reports. If live heights are over 2 hours old, balloons are used too. On
 2026-12-23 the two agreed within about 0.9 thousand feet for six radars, except the
 freezing level at KICT, which was 1.3 lower from balloons. The same site has model
 soundings, but answered only for recent days, not for 2013 or 2024.
+
+## Outlooks come from SPC live, and from Iowa State for the past
+
+SPC has GeoJSON files with the latest outlook, free and without a key. It keeps no
+archive in that format, so past ones come from the Iowa Environmental Mesonet, which
+also has the watches, discussions and texts, live and past.
+
+- Days 4 to 8 moved to the folder of the other days on 2026-12-02. The old files are
+  still there but no longer change, which is why the app checks the end time.
+- Until March 2026 a hatched area meant a 10% chance of something significant. Since
+  then there are three intensity groups. Both are read.
+- The Outlooks tab has a map of its own instead of a layer on the radar maps. It is a
+  bare MapLibre map with the provider and style of the first radar map, without roads,
+  because the areas are solid colors that have to match the official ones.
+- The tab hides the radar maps instead of closing them, so they keep their place and
+  data. Closing the app goes back to the radar first, so that the window remembers the
+  right panels.

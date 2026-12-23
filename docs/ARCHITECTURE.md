@@ -186,6 +186,17 @@ The first two have no Qt in them and are tested in `test/source/scwx/storm/preci
 
 The first three have no Qt in them and are tested in `test/source/scwx/storm/`.
 
+## Data tabs and outlooks
+
+1. `wxdata/.../outlook/geo_shapes.cpp` reads GeoJSON, `outlook.cpp` the outlooks of SPC and of the archive, and
+   `bulletins.cpp` the watches and mesoscale discussions with their texts. No Qt in them. Tested in
+   `test/source/scwx/outlook/`.
+2. `grui/gr_outlook_manager.cpp` keeps what belongs to the time on screen. It only downloads while the Outlooks
+   tab is open, or the outlines are on for the radar maps.
+3. `grui/gr_outlook_page.cpp` is the tab, with its map in `grui/gr_outlook_map.cpp`.
+4. `grui/gr_bulletin_layer.cpp` draws the outlines on the radar maps.
+5. The row of tabs is in `grui/gr_main_ui.cpp`. `SelectTab()` hides the radar maps and panels, and brings them back.
+
 ## Color tables
 
 `wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
@@ -231,6 +242,7 @@ uses it for GR placefiles in `wxdata`.) The rules:
 | Level 2 extras (storm relative velocity, dealiasing, rotation, hail) | `view/level2_product_view.cpp`, `view/radar_product_view.*`, `map/color_table_layer.cpp`, `common/products.*`, `rpg/product_description_block.*`, `rda/digital_radar_data_generic.*` | Let a panel show a product we compute ourselves, read the Nyquist velocity and the radar's storm motion |
 | Chasers | `main/main_window.cpp`, `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Change the radar while following, add the layer |
 | Storms and intercept | `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Add the layer, build in the town list |
+| Watches and outlooks | `map/map_widget.cpp`, `scwx-qt.cmake`, `wxdata.cmake`, `test.cmake` | Add the layer |
 | New map layers (lightning and others) | `types/layer_types.*`, `model/layer_model.cpp`, `map/map_widget.cpp` | Register the layer |
 | Warning options (confirmed and emergency on their own) | `map/alert_layer.cpp` | Filter by tag |
 
