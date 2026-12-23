@@ -139,6 +139,18 @@ public:
    [[nodiscard]] settings::SettingsVariable<std::string>&
    custom_products() const;
 
+   // Map on the Outlooks tab
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   outlook_product() const;
+   // Watches and discussions on the Outlooks tab
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   outlook_bulletins() const;
+   // The same on the radar maps
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   radar_watches() const;
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   radar_discussions() const;
+
    bool Shutdown();
 
    static GrSettings& Instance();

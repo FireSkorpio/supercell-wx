@@ -2,6 +2,28 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Data tabs and SPC outlooks
+
+Added:
+
+- A row of tabs above the toolbar: Radar, Composites, Satellite, Outlooks and Models.
+  Composites, Satellite and Models are greyed out until they are built.
+- The Outlooks tab shows the outlooks of the Storm Prediction Center on a map of the
+  country: days 1 and 2 with tornado, wind and hail chances, day 3, and days 4 to 8.
+  Hatched areas have denser lines for higher intensity groups.
+- Tornado watches (red), severe thunderstorm watches (blue) and mesoscale discussions
+  (purple) that are in effect, with a list. A click on one shows its text.
+- Pointing at a place says what the risk is there.
+- Everything follows the time on screen, so a past event shows the outlook, watches and
+  discussions of that time.
+- GIS > SPC Watches and GIS > SPC Mesoscale Discussions draw the outlines on the radar
+  maps too. Both are off until turned on.
+
+Limits:
+
+- An outlook that is over is marked, in case the center stops updating a file.
+- About 95 MB more memory once the tab has been opened, and nothing before that.
+
 ## Custom products
 
 Added:

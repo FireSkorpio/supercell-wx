@@ -4,6 +4,8 @@
 #include <scwx/qt/grui/gr_chasers_panel.hpp>
 #include <scwx/qt/grui/gr_custom_products.hpp>
 #include <scwx/qt/grui/gr_intercept_panel.hpp>
+#include <scwx/qt/grui/gr_outlook_manager.hpp>
+#include <scwx/qt/grui/gr_outlook_page.hpp>
 #include <scwx/qt/grui/gr_panel_link.hpp>
 #include <scwx/qt/grui/gr_product_panel.hpp>
 #include <scwx/qt/grui/gr_products.hpp>
@@ -38,6 +40,8 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <tuple>
+#include <utility>
 
 #include <boost/algorithm/string/case_conv.hpp>
 #include <QAbstractButton>
@@ -48,6 +52,8 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDockWidget>
+#include <QEvent>
 #include <QDoubleSpinBox>
 #include <QDoubleSpinBox>
 #include <QFontDatabase>
@@ -57,6 +63,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPointer>
 #include <QRadioButton>
 #include <QSizeGrip>
 #include <QSortFilterProxyModel>
@@ -231,6 +238,59 @@ static const std::vector<PanelPreset> kPanelPresets_ {
    {"BR / SRV / CC / NROT", 2, 2, {"BR", "SRV", "CC", "NROT"}},
    {"BR / SRV / ET / MEHS", 2, 2, {"BR", "SRV", "ET", "MEHS"}}};
 
+enum class Tab
+{
+   Radar,
+   Composites,
+   Satellite,
+   Outlooks,
+   Models
+};
+
+struct TabInfo
+{
+   Tab         tab_;
+   const char* name_;
+   const char* description_;
+   bool        built_;
+};
+
+static const std::vector<TabInfo> kTabs_ {
+   {Tab::Radar, "Radar", "The radar maps.", true},
+   {Tab::Composites,
+    "Composites",
+    "Many radars together on one map.",
+    false},
+   {Tab::Satellite, "Satellite", "Pictures from the GOES satellites.", false},
+   {Tab::Outlooks,
+    "Outlooks",
+    "Outlooks, watches and mesoscale discussions of the Storm Prediction "
+    "Center.",
+    true},
+   {Tab::Models, "Models", "Forecasts of weather models.", false}};
+
+/** Calls the handler right before the window closes. */
+class CloseFilter : public QObject
+{
+public:
+   explicit CloseFilter(QObject* parent, std::function<void()> handler) :
+       QObject(parent), handler_ {std::move(handler)}
+   {
+   }
+
+   bool eventFilter(QObject* object, QEvent* event) override
+   {
+      if (event->type() == QEvent::Close)
+      {
+         handler_();
+      }
+      return QObject::eventFilter(object, event);
+   }
+
+private:
+   std::function<void()> handler_;
+};
+
 class MainUi::Impl
 {
 public:
@@ -247,6 +307,7 @@ public:
 
    void BuildPanels();
    void BuildMenus();
+   void BuildTabBar();
    void BuildToolBar();
    void BuildStatusBar();
 
@@ -273,6 +334,8 @@ public:
    void EditEnvironment();
    void FollowChaser();
    void ResetZoom();
+   void SelectTab(Tab tab);
+   void HideRadarWidgets();
    void SaveAsPanelDefault();
    void SelectProduct(const Product& product);
    void SelectCustomProduct(common::Level2Product product);
@@ -399,6 +462,7 @@ public:
    std::shared_ptr<StormMotion>   stormMotion_ {StormMotion::Instance()};
    std::shared_ptr<FreezingLevels> freezingLevels_ {FreezingLevels::Instance()};
    std::shared_ptr<ReportManager> reportManager_ {ReportManager::Instance()};
+   std::shared_ptr<OutlookManager> outlookManager_ {OutlookManager::Instance()};
    std::shared_ptr<DistanceTool>  distanceTool_ {DistanceTool::Instance()};
    std::shared_ptr<PrecipTypes>   precipTypes_ {PrecipTypes::Instance()};
    std::shared_ptr<CustomProducts> customProducts_ {CustomProducts::Instance()};
@@ -409,6 +473,12 @@ public:
    WarningsWindow*    warningsWindow_ {nullptr};
    model::AlertModel* alertModel_ {nullptr};
    QToolBar*          toolBar_ {nullptr};
+   QToolBar*          tabBar_ {nullptr};
+   OutlookPage*       outlookPage_ {nullptr}; // Made when first opened
+
+   Tab                            tab_ {Tab::Radar};
+   std::map<Tab, QAction*>        tabActions_ {};
+   std::vector<QPointer<QWidget>> hiddenWidgets_ {}; // To show again
 
    QAction* startPollingAction_ {nullptr};
    QAction* stopPollingAction_ {nullptr};
@@ -502,6 +572,7 @@ MainUi::MainUi(MainUiHost host) :
            [this]() { p->UpdateReadoutNow(); });
 
    p->BuildPanels();
+   p->BuildTabBar();
    p->BuildToolBar();
    p->BuildMenus();
    p->BuildStatusBar();
@@ -539,6 +610,7 @@ MainUi::MainUi(MainUiHost host) :
            [this]() { Refresh(); });
    p->chaserManager_->Start();
    p->reportManager_->Start();
+   p->outlookManager_->Refresh();
    p->stormManager_->RefreshMarkers();
 
    connect(p->stormMotion_.get(),
@@ -572,6 +644,7 @@ MainUi::~MainUi()
    p->precipTypes_->Shutdown();
    p->freezingLevels_->Shutdown();
    p->stormMotion_->Shutdown();
+   p->outlookManager_->Shutdown();
    p->reportManager_->Shutdown();
    p->stormManager_->Shutdown();
    p->chaserManager_->Shutdown();
@@ -729,6 +802,104 @@ void MainUi::Impl::BuildPanels()
               alertModel_->HandleMapUpdate(latitude, longitude);
            });
    alertDistanceTimer_.start();
+}
+
+void MainUi::Impl::BuildTabBar()
+{
+   QMainWindow* window = host_.window_;
+
+   tabBar_ = new QToolBar(tr("Data Tabs"), window);
+   tabBar_->setObjectName("grTabBar");
+   tabBar_->setMovable(false);
+   // There would be no way back from another tab
+   tabBar_->toggleViewAction()->setVisible(false);
+   tabBar_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+   window->addToolBar(Qt::TopToolBarArea, tabBar_);
+   window->addToolBarBreak(Qt::TopToolBarArea);
+
+   auto* group = new QActionGroup(tabBar_);
+   for (const TabInfo& info : kTabs_)
+   {
+      QAction* action = tabBar_->addAction(tr(info.name_));
+      action->setCheckable(true);
+      action->setChecked(info.tab_ == tab_);
+      action->setEnabled(info.built_);
+      action->setToolTip(MakeToolTip(
+         info.built_ ? tr(info.name_) :
+                       tr("%1 (not built yet)").arg(tr(info.name_)),
+         tr(info.description_)));
+      group->addAction(action);
+      tabActions_.emplace(info.tab_, action);
+      connect(action,
+              &QAction::triggered,
+              self_,
+              [this, tab = info.tab_]() { SelectTab(tab); });
+   }
+
+   // The window saves which panels are open when it closes
+   window->installEventFilter(
+      new CloseFilter(self_, [this]() { SelectTab(Tab::Radar); }));
+}
+
+void MainUi::Impl::SelectTab(Tab tab)
+{
+   tabActions_.at(tab)->setChecked(true);
+   if (tab == tab_)
+   {
+      return;
+   }
+   tab_ = tab;
+
+   if (tab == Tab::Outlooks)
+   {
+      if (outlookPage_ == nullptr)
+      {
+         QWidget* parent = host_.window_->centralWidget();
+         outlookPage_    = new OutlookPage(parent);
+         outlookPage_->hide();
+         parent->layout()->addWidget(outlookPage_);
+      }
+      HideRadarWidgets();
+      outlookPage_->show();
+   }
+   else
+   {
+      outlookPage_->hide();
+      for (const auto& widget : std::exchange(hiddenWidgets_, {}))
+      {
+         if (widget != nullptr)
+         {
+            widget->show();
+         }
+      }
+   }
+   self_->Refresh();
+}
+
+/**
+ * The maps, the windows on top of them and the panels at the sides. Also takes
+ * what was opened or made since the last time, such as a new panel layout.
+ */
+void MainUi::Impl::HideRadarWidgets()
+{
+   const auto hide = [this](QWidget* widget)
+   {
+      if (widget != outlookPage_ && !widget->isWindow() && !widget->isHidden())
+      {
+         widget->hide();
+         hiddenWidgets_.emplace_back(widget);
+      }
+   };
+   for (auto* widget : host_.window_->centralWidget()->findChildren<QWidget*>(
+           QString {}, Qt::FindDirectChildrenOnly))
+   {
+      hide(widget);
+   }
+   for (auto* dock : host_.window_->findChildren<QDockWidget*>(
+           QString {}, Qt::FindDirectChildrenOnly))
+   {
+      hide(dock);
+   }
 }
 
 void MainUi::Impl::BuildToolBar()
@@ -1690,6 +1861,26 @@ void MainUi::Impl::BuildGisMenu(QMenu* menu)
    AddNotBuilt(menu, tr("Background"));
    AddNotBuilt(menu, tr("County Names"));
    AddNotBuilt(menu, tr("City Names"));
+   for (const auto& [text, tip, setting] :
+        {std::tuple {tr("SPC &Watches"),
+                     tr("Outlines of tornado (red) and severe thunderstorm "
+                        "(blue) watches on the radar maps"),
+                     &GrSettings::Instance().radar_watches()},
+         std::tuple {tr("SPC Mesoscale &Discussions"),
+                     tr("Outlines on the radar maps, purple"),
+                     &GrSettings::Instance().radar_discussions()}})
+   {
+      QAction* action =
+         AddToggle(menu,
+                   text,
+                   [this, setting](bool checked)
+                   {
+                      setting->StageValue(checked);
+                      outlookManager_->Refresh();
+                   });
+      action->setToolTip(tip);
+      action->setChecked(setting->GetValue());
+   }
    AddExisting(menu, "actionRadarSites", tr("&Radar Sites"));
    AddExisting(menu, "actionRadarRange", tr("Radar Ra&nge Ring"));
    menu->addSeparator();
@@ -2179,6 +2370,20 @@ void MainUi::Impl::RefreshNow()
          .arg(polling_ && live_ ? color::kGood : color::kAttention,
               color::kBorder));
 
+   // What the window saved before there were tabs puts them somewhere else
+   if (QMainWindow* window = host_.window_;
+       !window->toolBarBreak(toolBar_) || tabBar_->isHidden())
+   {
+      window->insertToolBar(toolBar_, tabBar_);
+      window->insertToolBarBreak(toolBar_);
+      tabBar_->show();
+   }
+
+   if (tab_ != Tab::Radar)
+   {
+      HideRadarWidgets();
+   }
+
    // A new panel layout is added on top of everything else in the map area
    if (warningsWindow_ != nullptr && warningsWindow_->isVisible())
    {
@@ -2223,6 +2428,8 @@ void MainUi::Impl::UpdateReadoutNow()
 
 void MainUi::Impl::ApplyPanelPreset(const PanelPreset& preset)
 {
+   SelectTab(Tab::Radar);
+
    const auto& generalSettings = settings::GeneralSettings::Instance();
 
    if (generalSettings.grid_width().GetValue() != preset.width_ ||
@@ -2274,6 +2481,8 @@ void MainUi::Impl::ApplyPanelPreset(const PanelPreset& preset)
 
 void MainUi::Impl::SelectProduct(const Product& product)
 {
+   SelectTab(Tab::Radar);
+
    map::MapWidget* map = host_.activeMap_();
 
    if (map != nullptr)
@@ -2307,6 +2516,8 @@ void MainUi::Impl::SelectProduct(const Product& product)
 
 void MainUi::Impl::SelectCustomProduct(common::Level2Product product)
 {
+   SelectTab(Tab::Radar);
+
    if (map::MapWidget* map = host_.activeMap_(); CanShowCustomProducts(map))
    {
       host_.selectProduct_(map,
@@ -2686,6 +2897,12 @@ void MainUi::Impl::EditEnvironment()
 
 void MainUi::Impl::Zoom(double delta)
 {
+   if (tab_ == Tab::Outlooks)
+   {
+      outlookPage_->Zoom(delta);
+      return;
+   }
+
    const map::MapWidget* activeMap = host_.activeMap_();
 
    if (activeMap == nullptr)
@@ -2710,6 +2927,12 @@ void MainUi::Impl::Zoom(double delta)
 
 void MainUi::Impl::ResetZoom()
 {
+   if (tab_ == Tab::Outlooks)
+   {
+      outlookPage_->ResetView();
+      return;
+   }
+
    const map::MapWidget* activeMap = host_.activeMap_();
    const auto            radarSite =
       (activeMap != nullptr) ? activeMap->GetRadarSite() : nullptr;

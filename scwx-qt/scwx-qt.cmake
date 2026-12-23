@@ -121,7 +121,11 @@ set(HDR_GR source/scwx/qt/grui/gr_chaser_layer.hpp
            source/scwx/qt/grui/gr_chasers_panel.hpp
            source/scwx/qt/grui/gr_intercept_panel.hpp
            source/scwx/qt/grui/gr_main_ui.hpp
+           source/scwx/qt/grui/gr_bulletin_layer.hpp
            source/scwx/qt/grui/gr_map_projection.hpp
+           source/scwx/qt/grui/gr_outlook_manager.hpp
+           source/scwx/qt/grui/gr_outlook_map.hpp
+           source/scwx/qt/grui/gr_outlook_page.hpp
            source/scwx/qt/grui/gr_panel_link.hpp
            source/scwx/qt/grui/gr_product_panel.hpp
            source/scwx/qt/grui/gr_products.hpp
@@ -144,7 +148,11 @@ set(SRC_GR source/scwx/qt/grui/gr_chaser_layer.cpp
            source/scwx/qt/grui/gr_chasers_panel.cpp
            source/scwx/qt/grui/gr_intercept_panel.cpp
            source/scwx/qt/grui/gr_main_ui.cpp
+           source/scwx/qt/grui/gr_bulletin_layer.cpp
            source/scwx/qt/grui/gr_map_projection.cpp
+           source/scwx/qt/grui/gr_outlook_manager.cpp
+           source/scwx/qt/grui/gr_outlook_map.cpp
+           source/scwx/qt/grui/gr_outlook_page.cpp
            source/scwx/qt/grui/gr_panel_link.cpp
            source/scwx/qt/grui/gr_product_panel.cpp
            source/scwx/qt/grui/gr_products.cpp
