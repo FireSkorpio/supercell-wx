@@ -165,10 +165,20 @@ The first two have no Qt in them and are tested in `test/source/scwx/storm/`.
 
 The first three have no Qt in them. `hail` and `freezing_level` are tested in `test/source/scwx/storm/`.
 
+## Precipitation type
+
+1. `wxdata/.../grib/` reads GRIB2, the format of NOAA's forecast models.
+2. `wxdata/.../storm/precip_type.cpp` downloads the fields, works out one type per place, and makes a copy of
+   a sweep with the type in its levels: the original level plus 256 times the number of the type.
+3. `grui/gr_precip_types.cpp` keeps the hours that are needed, the setting and the color tables.
+4. `view/level2_product_view.cpp` asks for the copy and colors the levels (marked `FORK:`).
+
+The first two have no Qt in them and are tested in `test/source/scwx/storm/precip_type.test.cpp`.
+
 ## Color tables
 
 `wxdata/.../common/color_table.cpp` reads `.pal` files, including GR's. The built-in ones are in
-`scwx-qt/res/palettes/wct/`, ours (NROT, VILD, MEHS, POSH) in `scwx-qt/res/palettes/fork/`, and
+`scwx-qt/res/palettes/wct/`, ours (NROT, VILD, MEHS, POSH and the precipitation types) in `scwx-qt/res/palettes/fork/`, and
 `settings/palette_settings.cpp` maps each product to a default.
 
 ## Settings and saved files

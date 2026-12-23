@@ -211,6 +211,34 @@ KTLX):
 | KINX | 0.83 in | 0.96 in | 34% | 37% |
 | KTLX | 0.65 in | 0.71 in | 24% | 22% |
 
+## Precipitation type comes from the HRRR model
+
+The radar cannot see what reaches the ground. Its own classification (HCA) is
+about the height of the beam, so rain that freezes near the ground looks like
+rain. The HRRR gives rain, snow, sleet and freezing rain on a 3 km grid, for
+every hour since 2014. It is on NOAA's open data on AWS, free and without a key.
+
+- We take the hour closest to the scan from a run that is at least an hour old.
+  The newest runs have no types in their first hour (F00).
+- Only six fields are downloaded, by their place in the file: the four types,
+  temperature and dew point. That is about 2.5 MB per hour instead of 150.
+- The model has no type where it expects nothing to fall. There the closest type
+  within 30 km counts if it is cold enough, and otherwise the wet-bulb
+  temperature: snow up to 1 C, rain above.
+- `grib/` reads the files. It is our own reader, about 400 lines, because it
+  needs one grid and two ways of packing. The usual libraries (ecCodes, g2c) are
+  large and would be a new dependency.
+
+Compared with what 3,844 weather station reports saw in 10 winter storms from
+2016 to 2026 (rows are the stations, columns ours):
+
+| | Rain | Sleet or mix | Freezing rain | Snow |
+|---|---|---|---|---|
+| Rain | 745 | 26 | 18 | 34 |
+| Sleet or mix | 1 | 9 | 2 | 16 |
+| Freezing rain | 5 | 26 | 60 | 32 |
+| Snow | 30 | 115 | 81 | 2644 |
+
 ## Freezing levels come from the radar, or from balloons
 
 Live, the radar's NHI table has the heights it uses, so MEHS and POSH use the same.

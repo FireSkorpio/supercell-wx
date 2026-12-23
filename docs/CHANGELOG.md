@@ -2,6 +2,36 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Coloring by precipitation type
+
+Added:
+
+- The T button in the toolbar, or the T key, colors BR by what falls at the
+  ground: blue for snow, pink for freezing rain, purple for sleet or a mix. Rain
+  keeps its usual colors. It is off until turned on, and stays the way it was.
+- The type is from the HRRR, a forecast model that NOAA runs every hour. The
+  INFO panel shows which hour is on the screen, and pointing at the map shows the
+  type next to the value. It works for past events back to 2014.
+- Each type has its own color table in `res/palettes/fork/`. To use others, put
+  the path of a `.pal` file in `precip_snow_colors`, `precip_mix_colors` or
+  `precip_freezing_rain_colors` in the `gr` part of `settings.json`. The key is
+  `precip_types_key` there.
+
+Fixed:
+
+- Smoothed radar data had stray dots along its edges, in colors that did not
+  belong there.
+
+Limits:
+
+- It is a forecast for the hour, not a measurement. In 10 winter storms it agreed
+  with weather stations for 92% of the snow and 91% of the rain. It is weaker
+  with ice: 49% of the freezing rain had the right color, and 70% was shown as
+  some kind of ice.
+- Only for BR from Level 2, and turning it on changes panels with BR to that.
+- Only in the lower 48 states and close to them.
+- It is about the ground. Higher tilts show the type below them.
+
 ## Sharper echo tops and VIL
 
 Added:
