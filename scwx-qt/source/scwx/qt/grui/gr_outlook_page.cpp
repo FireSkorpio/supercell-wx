@@ -91,10 +91,21 @@ static QPixmap MakeSwatch(const outlook::Area& area, const QSize& size)
 {
    QPixmap  pixmap {size};
    QPainter painter {&pixmap};
+   painter.fillRect(pixmap.rect(), QColor {QStringLiteral("#303030")});
+   if (area.fill_.empty() && area.hatch_ == 0)
+   {
+      const int middle = pixmap.height() / 2;
+      painter.setPen(QPen {QColor {QString::fromStdString(area.line_)},
+                           static_cast<double>(area.width_)});
+      painter.drawLine(0, middle, pixmap.width(), middle);
+      return pixmap;
+   }
+   painter.setOpacity(area.opacity_);
    painter.fillRect(pixmap.rect(),
                     area.fill_.empty() ?
                        QColor {QStringLiteral("#a0a0a0")} :
                        QColor {QString::fromStdString(area.fill_)});
+   painter.setOpacity(1.0);
    if (area.hatch_ > 0)
    {
       painter.fillRect(pixmap.rect(), QBrush {MakeHatch(area.hatch_)});
@@ -118,6 +129,7 @@ public:
    void Update();
    void UpdateInfo();
    void UpdateLegend();
+   void UpdateView();
    void UpdateText();
    void SelectBulletin(const Bulletin& bulletin);
 
@@ -146,6 +158,14 @@ public:
    std::vector<Bulletin>                   bulletins_ {};
    Bulletin                                selected_ {};
    std::string                             productId_ {};
+
+   enum class View
+   {
+      Country,
+      Storms,
+      Tropics
+   };
+   View view_ {View::Country};
 };
 
 OutlookPage::OutlookPage(QWidget* parent) :
@@ -271,6 +291,8 @@ void OutlookPage::Impl::BuildButtons(QVBoxLayout* layout)
                     tr("SEVERE STORMS (SPC)") :
                  product.center_ == outlook::Center::Wpc ?
                     tr("EXCESSIVE RAIN (WPC)") :
+                 product.center_ == outlook::Center::Nhc ?
+                    tr("TROPICS (NHC)") :
                     tr("CLIMATE (CPC)"));
       }
 
@@ -304,6 +326,7 @@ void OutlookPage::Impl::BuildButtons(QVBoxLayout* layout)
          }
          button = addButton(product,
                             name,
+                            product.center_ == outlook::Center::Nhc ? 3 :
                             product.center_ == outlook::Center::Cpc ||
                                   product.day_ == 3 ?
                                2 :
@@ -497,10 +520,40 @@ QString OutlookPage::Impl::GetHoverText(const common::Coordinate& place) const
    QStringList lines {};
    if (shown_ != nullptr)
    {
+      // The nearest one, some are close together
+      static constexpr double kNear_   = 14.0;
+      const outlook::Area*    nearest  = nullptr;
+      double                  distance = kNear_;
+      for (const outlook::Area& area : shown_->areas_)
+      {
+         if (area.symbol_.empty())
+         {
+            continue;
+         }
+         for (const outlook::Shape& shape : area.shapes_)
+         {
+            const double away =
+               map_->GetDistance(place, shape.rings_.front().front());
+            if (away < distance)
+            {
+               distance = away;
+               nearest  = &area;
+            }
+         }
+      }
+      if (nearest != nullptr)
+      {
+         lines.append(QString::fromStdString(nearest->name_));
+         if (nearest->time_ != outlook::TimePoint {})
+         {
+            lines.append(GetTimeText(nearest->time_));
+         }
+      }
+
       const auto [area, hatched] = outlook::FindAreas(*shown_, place);
       for (const outlook::Area* found : {area, hatched})
       {
-         if (found != nullptr)
+         if (found != nullptr && nearest == nullptr)
          {
             lines.append(QString::fromStdString(found->name_));
          }
@@ -557,6 +610,7 @@ void OutlookPage::Impl::Update()
       map_->SetOutlook(shown_);
       UpdateLegend();
    }
+   UpdateView();
    UpdateInfo();
 
    const bool showBulletins =
@@ -615,6 +669,64 @@ void OutlookPage::Impl::Update()
    UpdateText();
 }
 
+/** Storms can be anywhere, everything else is about the country. */
+void OutlookPage::Impl::UpdateView()
+{
+   static const common::Coordinate kTropicsSouthWest_ {2.0, -142.0};
+   static const common::Coordinate kTropicsNorthEast_ {46.0, -12.0};
+
+   const auto& product = manager_->GetProduct();
+   View        view    = View::Country;
+   if (product.center_ != outlook::Center::Nhc)
+   {
+      map_->SetDefaultHome();
+   }
+   else if (shown_ == nullptr)
+   {
+      return; // Goes there when it is known where
+   }
+   else if (product.hazard_ == outlook::Hazard::StormGenesis || shown_->empty())
+   {
+      view = View::Tropics;
+      map_->SetHome(kTropicsSouthWest_, kTropicsNorthEast_);
+   }
+   else
+   {
+      view = View::Storms;
+      common::Coordinate southWest {90.0, 180.0};
+      common::Coordinate northEast {-90.0, -180.0};
+      for (const outlook::Area& area : shown_->areas_)
+      {
+         for (const outlook::Shape& shape : area.shapes_)
+         {
+            for (const common::Coordinate& place : shape.rings_.front())
+            {
+               southWest.latitude_ =
+                  std::min(southWest.latitude_, place.latitude_);
+               southWest.longitude_ =
+                  std::min(southWest.longitude_, place.longitude_);
+               northEast.latitude_ =
+                  std::max(northEast.latitude_, place.latitude_);
+               northEast.longitude_ =
+                  std::max(northEast.longitude_, place.longitude_);
+            }
+         }
+      }
+      static constexpr double kMargin_  = 2.0; // Degrees
+      static constexpr double kFarthest_ = 85.0;
+      southWest.latitude_ -= kMargin_;
+      southWest.longitude_ -= kMargin_;
+      northEast.latitude_ = std::min(northEast.latitude_ + kMargin_, kFarthest_);
+      northEast.longitude_ += kMargin_;
+      map_->SetHome(southWest, northEast);
+   }
+   if (view != view_)
+   {
+      view_ = view;
+      map_->ResetView();
+   }
+}
+
 void OutlookPage::Impl::UpdateInfo()
 {
    const auto& product = manager_->GetProduct();
@@ -645,7 +757,18 @@ void OutlookPage::Impl::UpdateInfo()
       }
       else if (outlook.end_ == outlook::TimePoint {})
       {
-         text += tr("\nNo risk areas, or the archive does not have it.");
+         text += QLatin1Char {'\n'} +
+                 (outlook.note_.empty() ?
+                     tr("No risk areas, or the archive does not have it.") :
+                     QString::fromStdString(outlook.note_));
+      }
+      else if (product.center_ == outlook::Center::Nhc)
+      {
+         text += tr("\nIssued %1").arg(GetTimeText(outlook.issued_));
+         if (!outlook.note_.empty())
+         {
+            text += QLatin1Char {'\n'} + QString::fromStdString(outlook.note_);
+         }
       }
       else
       {
@@ -711,14 +834,19 @@ void OutlookPage::Impl::UpdateLegend()
    {
       // The highest first, like on the map
       for (auto it = shown_->areas_.crbegin(); it != shown_->areas_.crend();
-           ++it, ++row)
+           ++it)
       {
+         if (!it->legend_)
+         {
+            continue;
+         }
          auto* swatch = new QLabel(legend_);
          swatch->setFixedSize(26, 14);
          swatch->setPixmap(MakeSwatch(*it, swatch->size()));
          auto* label = new QLabel(QString::fromStdString(it->name_), legend_);
          grid->addWidget(swatch, row, 0);
-         grid->addWidget(label, row, 1);
+         label->setWordWrap(true);
+         grid->addWidget(label, row++, 1);
       }
    }
    legend_->setVisible(row > 0);

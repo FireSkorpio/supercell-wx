@@ -374,6 +374,7 @@ void OutlookManager::Impl::DownloadBulletins()
 void OutlookManager::Impl::DownloadText()
 {
    const auto& product = self_->GetProduct();
+   std::string id {product.textId_};
    std::string key {};
    TimePoint   time {};
 
@@ -395,14 +396,17 @@ void OutlookManager::Impl::DownloadText()
          Q_EMIT self_->TextChanged();
          return;
       }
+      if (shown.outlook_ != nullptr && !shown.outlook_->textId_.empty())
+      {
+         id = shown.outlook_->textId_;
+      }
       time = self_->IsLive() ? scwx::util::time::now() : self_->GetTime();
       // The texts are in the archive also when the map is not
       const TimePoint version =
-         shown.outlook_ != nullptr ?
+         shown.outlook_ != nullptr && shown.outlook_->issued_ != TimePoint {} ?
             shown.outlook_->issued_ :
             TimePoint {std::chrono::floor<std::chrono::hours>(time)};
-      key = fmt::format(
-         "{} {}", product.textId_, version.time_since_epoch().count());
+      key = fmt::format("{} {}", id, version.time_since_epoch().count());
    }
 
    if (key == textKey_)
@@ -415,7 +419,7 @@ void OutlookManager::Impl::DownloadText()
 
    boost::asio::post(
       threadPool_,
-      [this, key, time, bulletin = textBulletin_, id = product.textId_]()
+      [this, key, time, bulletin = textBulletin_, id]()
       {
          auto text = bulletin != nullptr ?
                         outlook::DownloadBulletinText(*bulletin, running_) :

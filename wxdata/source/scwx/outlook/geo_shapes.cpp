@@ -245,7 +245,8 @@ bool IsInside(const Shape& polygon, const common::Coordinate& position)
 std::optional<std::string>
 Download(const std::string&                                      url,
          const std::vector<std::pair<std::string, std::string>>& parameters,
-         const std::atomic<bool>&                                running)
+         const std::atomic<bool>&                                running,
+         bool*                                                   missing)
 {
    ::cpr::Parameters query {};
    for (const auto& [key, value] : parameters)
@@ -262,6 +263,14 @@ Download(const std::string&                                      url,
                  network::cpr::GetDefaultLowSpeed(),
                  network::cpr::GetDefaultProgressCallback(running));
 
+   if (missing != nullptr)
+   {
+      *missing = response.status_code == ::cpr::status::HTTP_NOT_FOUND;
+      if (*missing)
+      {
+         return std::nullopt;
+      }
+   }
    if (response.status_code != ::cpr::status::HTTP_OK)
    {
       if (running)

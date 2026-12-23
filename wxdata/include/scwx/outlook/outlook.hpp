@@ -37,6 +37,11 @@ struct Area
    int                hatch_ {0}; // 0 is none. More lines for a higher number.
    int                order_ {0}; // The highest one is drawn on top
    std::vector<Shape> shapes_ {};
+   double             opacity_ {1.0};  // Of the inside
+   int                width_ {2};      // Of the line, in pixels
+   std::string        symbol_ {};      // Letter for places, "3" or "X"
+   TimePoint          time_ {};        // When a storm is there
+   bool               legend_ {true};  // Whether the legend lists it
 };
 
 struct Outlook
@@ -46,6 +51,7 @@ struct Outlook
    TimePoint         end_ {};
    std::string       period_ {}; // "Jan to Mar 2027", instead of hours
    std::string       note_ {};  // "Less than 2% all areas", when there is one
+   std::string       textId_ {}; // Instead of the one of the product
    std::vector<Area> areas_ {}; // In drawing order
 
    [[nodiscard]] bool empty() const { return areas_.empty(); }
@@ -55,7 +61,8 @@ enum class Center
 {
    Spc, // Storm Prediction Center
    Wpc, // Weather Prediction Center
-   Cpc  // Climate Prediction Center
+   Cpc, // Climate Prediction Center
+   Nhc  // National Hurricane Center
 };
 
 enum class Hazard
@@ -67,7 +74,10 @@ enum class Hazard
    AnySevere,
    ExcessiveRain,
    Temperature,
-   Precipitation
+   Precipitation,
+   StormTrack,
+   StormWind,
+   StormGenesis
 };
 
 /** A map that can be shown. */
@@ -124,7 +134,7 @@ std::optional<Outlook> DownloadPastOutlook(const Product&           product,
                                            TimePoint                time,
                                            const std::atomic<bool>& running);
 
-/** The text that was the latest at this time. */
+/** The text that was the latest at this time. Several with commas between. */
 std::optional<std::string> DownloadText(const std::string&       textId,
                                         TimePoint                time,
                                         const std::atomic<bool>& running);

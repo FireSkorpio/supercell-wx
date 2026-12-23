@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 
 #include <QImage>
 #include <QJsonArray>
@@ -29,9 +30,13 @@ static const std::string logPrefix_ = "scwx::qt::grui::gr_outlook_map";
 static const auto        logger_    = scwx::util::Logger::Create(logPrefix_);
 
 static const QString kOutlookSource_ {QStringLiteral("scwx.fork.outlook")};
+static const QString kSymbolPrefix_ {QStringLiteral("scwx.fork.symbol.")};
 static const QString kBulletinSource_ {QStringLiteral("scwx.fork.bulletins")};
 
 static constexpr int kHatches_ = 3;
+
+static const common::Coordinate kSouthWest_ {23.5, -126.0};
+static const common::Coordinate kNorthEast_ {50.5, -65.5};
 
 const char* GetBulletinColor(outlook::BulletinType type)
 {
@@ -41,6 +46,28 @@ const char* GetBulletinColor(outlook::BulletinType type)
    case outlook::BulletinType::SevereWatch: return "#4da3ff";
    default: return "#c77dff";
    }
+}
+
+QImage MakeSymbol(const outlook::Area& area)
+{
+   static constexpr int kSize_     = 24;
+   static constexpr int kTextSize_ = 14;
+
+   QImage image {kSize_, kSize_, QImage::Format_ARGB32_Premultiplied};
+   image.fill(Qt::transparent);
+
+   QPainter painter {&image};
+   painter.setRenderHint(QPainter::Antialiasing);
+   painter.setPen(QPen {QColor {QStringLiteral("#101010")}, 2.0});
+   painter.setBrush(QColor {QString::fromStdString(area.fill_)});
+   painter.drawEllipse(image.rect().adjusted(2, 2, -2, -2));
+   QFont font = painter.font();
+   font.setPixelSize(kTextSize_);
+   font.setBold(true);
+   painter.setFont(font);
+   painter.drawText(
+      image.rect(), Qt::AlignCenter, QString::fromStdString(area.symbol_));
+   return image;
 }
 
 QImage MakeHatch(int hatch)
@@ -139,6 +166,11 @@ public:
    bool                               fitted_ {false};
 
    QLabel* attribution_ {nullptr};
+
+   common::Coordinate southWest_ {kSouthWest_};
+   common::Coordinate northEast_ {kNorthEast_};
+
+   std::map<QString, QImage> symbols_ {};
 
    QByteArray outlookData_ {ToDocument({})};
    QByteArray bulletinData_ {ToDocument({})};
@@ -329,6 +361,7 @@ void OutlookMap::Impl::AddLayers()
    map_->setFilter(fill, only("filled", true));
    map_->setLayoutProperty(fill, "fill-sort-key", get("order"));
    map_->setPaintProperty(fill, "fill-color", get("fill"));
+   map_->setPaintProperty(fill, "fill-opacity", get("opacity"));
 
    for (int hatch = 1; hatch <= kHatches_; ++hatch)
    {
@@ -346,7 +379,7 @@ void OutlookMap::Impl::AddLayers()
    map_->setLayoutProperty(line, "line-sort-key", get("order"));
    map_->setLayoutProperty(line, "line-join", "round");
    map_->setPaintProperty(line, "line-color", get("line"));
-   map_->setPaintProperty(line, "line-width", 2.0);
+   map_->setPaintProperty(line, "line-width", get("width"));
 
    // On top of everything, with a dark edge to stand out on any color
    for (const auto& [name, width] : {std::pair {".edge", 6.0}, {".line", 3.0}})
@@ -360,6 +393,18 @@ void OutlookMap::Impl::AddLayers()
                              width > 3.0 ? QVariant {"rgba(0, 0, 0, 0.75)"} :
                                            get("line"));
    }
+
+   for (const auto& [id, image] : symbols_)
+   {
+      map_->addImage(id, image);
+   }
+   const QString symbol = kOutlookSource_ + ".symbol";
+   map_->addLayer(symbol, {{"type", "symbol"}, {"source", kOutlookSource_}});
+   map_->setFilter(symbol, QVariantList {"has", "symbol"});
+   map_->setLayoutProperty(symbol, "icon-image", get("symbol"));
+   map_->setLayoutProperty(symbol, "icon-allow-overlap", true);
+   map_->setLayoutProperty(symbol, "icon-ignore-placement", true);
+   map_->setLayoutProperty(symbol, "symbol-sort-key", get("order"));
 
    styleReady_ = true;
 }
@@ -376,11 +421,9 @@ void OutlookMap::Impl::UpdateSource(const QString& id, const QByteArray& data)
 
 void OutlookMap::Impl::Fit()
 {
-   static constexpr QMapLibre::Coordinate kSouthWest_ {23.5, -126.0};
-   static constexpr QMapLibre::Coordinate kNorthEast_ {50.5, -65.5};
-
-   const auto [center, zoom] =
-      map_->coordinateZoomForBounds(kSouthWest_, kNorthEast_);
+   const auto [center, zoom] = map_->coordinateZoomForBounds(
+      {southWest_.latitude_, southWest_.longitude_},
+      {northEast_.latitude_, northEast_.longitude_});
    map_->setCoordinateZoom(center, zoom);
 }
 
@@ -420,12 +463,29 @@ void OutlookMap::SetOutlook(
    {
       for (const outlook::Area& area : outlook->areas_)
       {
-         const QJsonObject properties {
+         QJsonObject properties {
             {"fill", QString::fromStdString(area.fill_)},
             {"line", QString::fromStdString(area.line_)},
-            {"filled", !area.fill_.empty()},
+            {"filled", !area.fill_.empty() && area.symbol_.empty()},
+            {"opacity", area.opacity_},
+            {"width", area.width_},
             {"hatch", area.hatch_},
             {"order", area.order_}};
+         if (!area.symbol_.empty())
+         {
+            const QString id = kSymbolPrefix_ +
+                               QString::fromStdString(area.symbol_ + area.fill_);
+            if (!p->symbols_.contains(id))
+            {
+               const QImage image = MakeSymbol(area);
+               p->symbols_.emplace(id, image);
+               if (p->styleReady_)
+               {
+                  p->map_->addImage(id, image);
+               }
+            }
+            properties.insert("symbol", id);
+         }
          for (const outlook::Shape& shape : area.shapes_)
          {
             features.append(ToJson(shape, properties));
@@ -450,6 +510,31 @@ void OutlookMap::SetBulletins(const Bulletins& bulletins)
    }
    p->bulletinData_ = ToDocument(features);
    p->UpdateSource(kBulletinSource_, p->bulletinData_);
+}
+
+void OutlookMap::SetHome(const common::Coordinate& southWest,
+                         const common::Coordinate& northEast)
+{
+   p->southWest_ = southWest;
+   p->northEast_ = northEast;
+}
+
+void OutlookMap::SetDefaultHome()
+{
+   SetHome(kSouthWest_, kNorthEast_);
+}
+
+double OutlookMap::GetDistance(const common::Coordinate& one,
+                               const common::Coordinate& other) const
+{
+   if (p->map_ == nullptr)
+   {
+      return HUGE_VAL;
+   }
+   const QPointF difference =
+      p->map_->pixelForCoordinate({one.latitude_, one.longitude_}) -
+      p->map_->pixelForCoordinate({other.latitude_, other.longitude_});
+   return std::hypot(difference.x(), difference.y());
 }
 
 void OutlookMap::ResetView()

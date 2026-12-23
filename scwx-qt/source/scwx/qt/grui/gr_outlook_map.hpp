@@ -17,6 +17,9 @@ namespace scwx::qt::grui
 /** Red for a tornado watch, blue for a severe one, purple for a discussion. */
 const char* GetBulletinColor(outlook::BulletinType type);
 
+/** A circle with a letter or number in it, for a place on the map. */
+QImage MakeSymbol(const outlook::Area& area);
+
 /** Diagonal lines, closer together for 2 and 3. Repeats without a seam. */
 QImage MakeHatch(int hatch);
 
@@ -43,10 +46,17 @@ public:
    void SetOutlook(const std::shared_ptr<const outlook::Outlook>& outlook);
    void SetBulletins(const Bulletins& bulletins);
 
-   /** Shows the lower 48 states. */
+   /** What ResetView() shows, the lower 48 states if not set. */
+   void SetHome(const common::Coordinate& southWest,
+                const common::Coordinate& northEast);
+   void SetDefaultHome();
    void ResetView();
    /** Around the middle, in zoom levels. */
    void Zoom(double delta);
+
+   /** How far apart two places are on the screen, in pixels. */
+   [[nodiscard]] double GetDistance(const common::Coordinate& one,
+                                    const common::Coordinate& other) const;
 
    void SetHoverHandler(CursorHandler handler);
    void SetClickHandler(CursorHandler handler);

@@ -122,13 +122,15 @@ set(HDR_OUTLOOK include/scwx/outlook/bulletins.hpp # FORK
                 include/scwx/outlook/geo_shapes.hpp
                 include/scwx/outlook/outlook.hpp
                 include/scwx/outlook/rain_outlook.hpp
-                include/scwx/outlook/shapefile.hpp)
+                include/scwx/outlook/shapefile.hpp
+                include/scwx/outlook/tropics.hpp)
 set(SRC_OUTLOOK source/scwx/outlook/bulletins.cpp
                 source/scwx/outlook/climate_outlook.cpp
                 source/scwx/outlook/geo_shapes.cpp
                 source/scwx/outlook/outlook.cpp
                 source/scwx/outlook/rain_outlook.cpp
-                source/scwx/outlook/shapefile.cpp)
+                source/scwx/outlook/shapefile.cpp
+                source/scwx/outlook/tropics.cpp)
 set(HDR_STORM include/scwx/storm/column_scan.hpp
               include/scwx/storm/custom_product.hpp
               include/scwx/storm/custom_scan.hpp
