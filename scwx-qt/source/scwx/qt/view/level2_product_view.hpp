@@ -56,6 +56,8 @@ public:
    [[nodiscard]] std::tuple<const void*, std::size_t, std::size_t>
    GetCfpMomentData() const override;
 
+   [[nodiscard]] std::string
+   GetLevelNote(std::uint16_t level) const override; // FORK
    [[nodiscard]] std::optional<std::uint16_t>
    GetBinLevel(const common::Coordinate& coordinate) const override;
    [[nodiscard]] std::optional<wsr88d::DataLevelCode>

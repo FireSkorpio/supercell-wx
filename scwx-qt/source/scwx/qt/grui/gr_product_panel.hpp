@@ -1,6 +1,7 @@
 #pragma once
 
 #include <scwx/qt/grui/gr_freezing_level.hpp>
+#include <scwx/qt/grui/gr_precip_types.hpp>
 #include <scwx/qt/grui/gr_products.hpp>
 #include <scwx/qt/grui/gr_storm_motion.hpp>
 
@@ -38,6 +39,7 @@ public:
 private:
    void UpdateStormMotion(const std::optional<StormMotion::Current>& motion);
    void UpdateFreezingLevel(const std::optional<FreezingLevels::Current>& level);
+   void UpdatePrecipTypes(const map::MapWidget* map, const Product* active);
    void UpdateTilts(const std::vector<Tilt>& tilts);
 
    std::function<void(const Product&)> productHandler_ {};
@@ -45,6 +47,7 @@ private:
 
    std::shared_ptr<StormMotion>    stormMotion_ {StormMotion::Instance()};
    std::shared_ptr<FreezingLevels> freezingLevels_ {FreezingLevels::Instance()};
+   std::shared_ptr<PrecipTypes>    precipTypes_ {PrecipTypes::Instance()};
 
    std::map<std::string, QLabel*>      values_ {};
    std::map<std::string, QPushButton*> productButtons_ {};

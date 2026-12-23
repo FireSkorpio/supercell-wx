@@ -1,5 +1,6 @@
 #include <scwx/qt/view/level2_product_view.hpp>
 #include <scwx/qt/grui/gr_freezing_level.hpp> // FORK
+#include <scwx/qt/grui/gr_precip_types.hpp>   // FORK
 #include <scwx/qt/grui/gr_storm_motion.hpp>   // FORK
 #include <scwx/qt/settings/unit_settings.hpp>
 #include <scwx/qt/types/unit_types.hpp>
@@ -7,6 +8,7 @@
 #include <scwx/common/characters.hpp>
 #include <scwx/common/constants.hpp>
 #include <scwx/storm/column_scan.hpp>   // FORK
+#include <scwx/storm/precip_type.hpp>   // FORK
 #include <scwx/storm/velocity_scan.hpp> // FORK
 #include <scwx/util/logger.hpp>
 #include <scwx/util/threads.hpp>
@@ -183,8 +185,20 @@ public:
                  const std::vector<float>&                          elevations,
                  std::chrono::system_clock::time_point time) const;
 
+   // FORK: Colored by precipitation type
+   [[nodiscard]] std::shared_ptr<wsr88d::rda::ElevationScan>
+   GetPrecipScan(
+      const std::shared_ptr<wsr88d::rda::ElevationScan>& radarData) const;
+   [[nodiscard]] bool                      HasPrecipTypes() const;
+   [[nodiscard]] boost::gil::rgba8_pixel_t GetPrecipColor(
+      std::uint16_t level, const std::optional<float>& threshold) const;
+   [[nodiscard]] std::uint16_t RemapPrecip(std::uint16_t dataMoment,
+                                           std::uint16_t typeOffset) const;
+
    Level2ProductView* self_;
 
+   std::shared_ptr<grui::PrecipTypes> precipTypes_ {
+      grui::PrecipTypes::Instance()}; // FORK
    std::shared_ptr<grui::StormMotion> stormMotion_ {
       grui::StormMotion::Instance()}; // FORK
    std::shared_ptr<grui::FreezingLevels> freezingLevels_ {
@@ -235,6 +249,7 @@ public:
    float                               savedScale_;
    float                               savedOffset_;
    std::optional<float>                savedThreshold_ {};
+   bool                                savedPrecipTypes_ {false}; // FORK
 
    boost::uuids::uuid otherUnitsCallbackUuid_ {};
    boost::uuids::uuid speedUnitsCallbackUuid_ {};
@@ -305,6 +320,16 @@ void Level2ProductView::ConnectRadarProductManager()
                  Update();
               }
            });
+   connect(p->precipTypes_.get(),
+           &grui::PrecipTypes::Changed,
+           this,
+           [this]()
+           {
+              if (p->product_ == common::Level2Product::Reflectivity)
+              {
+                 Update();
+              }
+           });
    connect(p->freezingLevels_.get(),
            &grui::FreezingLevels::Changed,
            this,
@@ -323,6 +348,7 @@ void Level2ProductView::DisconnectRadarProductManager()
 {
    disconnect(p->stormMotion_.get(), nullptr, this, nullptr);    // FORK
    disconnect(p->freezingLevels_.get(), nullptr, this, nullptr); // FORK
+   disconnect(p->precipTypes_.get(), nullptr, this, nullptr);    // FORK
    disconnect(radar_product_manager().get(),
               &manager::RadarProductManager::DataReloaded,
               this,
@@ -713,7 +739,8 @@ void Level2ProductView::UpdateColorTableLut()
    if (p->savedColorTable_ == p->colorTable_ && //
        p->savedOffset_ == offset &&             //
        p->savedScale_ == scale &&               //
-       p->savedThreshold_ == threshold)
+       p->savedThreshold_ == threshold &&       //
+       p->savedPrecipTypes_ == p->HasPrecipTypes()) // FORK
    {
       // The color table LUT does not need updated
       return;
@@ -760,6 +787,12 @@ void Level2ProductView::UpdateColorTableLut()
       break;
    }
 
+   const bool precipTypes = p->HasPrecipTypes(); // FORK
+   if (precipTypes)
+   {
+      rangeMax = storm::kPrecipLevels_ * storm::kPrecipTypeCount_ - 1;
+   }
+
    boost::integer_range<uint16_t> dataRange =
       boost::irange<uint16_t>(rangeMin, rangeMax + 1);
 
@@ -775,6 +808,11 @@ void Level2ProductView::UpdateColorTableLut()
                     if (i == RANGE_FOLDED)
                     {
                        lut[i - *dataRange.begin()] = p->colorTable_->rf_color();
+                    }
+                    else if (precipTypes) // FORK
+                    {
+                       lut[i - *dataRange.begin()] =
+                          p->GetPrecipColor(i, threshold);
                     }
                     else
                     {
@@ -799,6 +837,8 @@ void Level2ProductView::UpdateColorTableLut()
    p->savedOffset_     = offset;
    p->savedScale_      = scale;
    p->savedThreshold_  = threshold;
+
+   p->savedPrecipTypes_ = precipTypes; // FORK
 
    Q_EMIT ColorTableLutUpdated();
 }
@@ -1239,6 +1279,20 @@ void Level2ProductView::ComputeSweep()
                   continue;
                }
 
+               // FORK: Blend within one type. There is nothing between two.
+               if (p->HasPrecipTypes())
+               {
+                  const std::uint16_t first =
+                     dm1 >= 2 ? dm1 : dm2 >= 2 ? dm2 : dm3 >= 2 ? dm3 : dm4;
+                  const std::uint16_t type = first - p->RemapPrecip(first, 0);
+
+                  for (const std::uint16_t dm : {dm1, dm2, dm4, dm1, dm3, dm4})
+                  {
+                     dataMoments16[mIndex++] = p->RemapPrecip(dm, type);
+                  }
+               }
+               else
+               {
                // The order must match the store vertices section below
                dataMoments16[mIndex++] = p->RemapDataMoment(dm1);
                dataMoments16[mIndex++] = p->RemapDataMoment(dm2);
@@ -1246,6 +1300,7 @@ void Level2ProductView::ComputeSweep()
                dataMoments16[mIndex++] = p->RemapDataMoment(dm1);
                dataMoments16[mIndex++] = p->RemapDataMoment(dm3);
                dataMoments16[mIndex++] = p->RemapDataMoment(dm4);
+               }
 
                // cfpMoments is unused, so not populated here
             }
@@ -1362,7 +1417,7 @@ Level2ProductView::Impl::GetVelocityScan(
 
    if (!relative && product_ != common::Level2Product::Velocity)
    {
-      return radarData;
+      return GetPrecipScan(radarData);
    }
 
    std::optional<storm::Motion> motion {};
@@ -1387,6 +1442,85 @@ Level2ProductView::Impl::GetVelocityScan(
 
    return storm::GetVelocityScan(
       radarData, stormMotion_->dealias(), motion, elevationCut_);
+}
+
+// FORK
+std::shared_ptr<wsr88d::rda::ElevationScan>
+Level2ProductView::Impl::GetPrecipScan(
+   const std::shared_ptr<wsr88d::rda::ElevationScan>& radarData) const
+{
+   const auto radial = radarData->cbegin();
+   if (product_ != common::Level2Product::Reflectivity ||
+       radial == radarData->cend() || radial->second == nullptr)
+   {
+      return radarData;
+   }
+
+   const auto current = precipTypes_->Get(
+      scwx::util::TimePoint(radial->second->modified_julian_date(),
+                            radial->second->collection_time()));
+   if (!current.has_value())
+   {
+      return radarData;
+   }
+
+   const auto site = self_->radar_product_manager()->radar_site();
+   return storm::GetPrecipScan(radarData,
+                               current->map_,
+                               {site->latitude(), site->longitude()},
+                               elevationCut_);
+}
+
+// FORK: Reflectivity only has 16 bits when it was given types
+bool Level2ProductView::Impl::HasPrecipTypes() const
+{
+   return product_ == common::Level2Product::Reflectivity &&
+          momentDataBlock0_ != nullptr &&
+          momentDataBlock0_->data_word_size() != kDataWordSize8_;
+}
+
+// FORK
+boost::gil::rgba8_pixel_t Level2ProductView::Impl::GetPrecipColor(
+   std::uint16_t level, const std::optional<float>& threshold) const
+{
+   const auto type =
+      static_cast<storm::PrecipType>(level / storm::kPrecipLevels_);
+   const std::uint16_t original = level % storm::kPrecipLevels_;
+   const float         dbz =
+      (static_cast<float>(original) - momentDataBlock0_->offset()) /
+      momentDataBlock0_->scale();
+
+   const auto table = grui::PrecipTypes::GetColorTable(type);
+   auto       color = (table != nullptr ? table : colorTable_)->Color(dbz);
+
+   // Smoothing passes through levels 0 and 1, and rounding can reach the last
+   // one of the type before. It would be 94.5 dBZ, which never happens.
+   if (original <= RANGE_FOLDED || original == storm::kPrecipLevels_ - 1 ||
+       (threshold.has_value() && dbz < *threshold))
+   {
+      color[3] = 0;
+   }
+   return color;
+}
+
+// FORK: The type of a level is what is left of it without a type
+std::uint16_t
+Level2ProductView::Impl::RemapPrecip(std::uint16_t dataMoment,
+                                     std::uint16_t typeOffset) const
+{
+   const std::uint16_t level = dataMoment % storm::kPrecipLevels_;
+   return level == RANGE_FOLDED && showSmoothedRangeFolding_ ?
+             level :
+             static_cast<std::uint16_t>(RemapDataMoment(level) + typeOffset);
+}
+
+// FORK
+std::string Level2ProductView::GetLevelNote(std::uint16_t level) const
+{
+   return p->HasPrecipTypes() && level > RANGE_FOLDED ?
+             storm::GetPrecipTypeName(
+                static_cast<storm::PrecipType>(level / storm::kPrecipLevels_)) :
+             std::string {};
 }
 
 // FORK
@@ -2082,6 +2216,11 @@ std::optional<float> Level2ProductView::GetDataValue(std::uint16_t level) const
    if (level < threshold)
    {
       return std::nullopt;
+   }
+
+   if (p->HasPrecipTypes()) // FORK
+   {
+      level %= storm::kPrecipLevels_;
    }
 
    return (level - offset) / scale;

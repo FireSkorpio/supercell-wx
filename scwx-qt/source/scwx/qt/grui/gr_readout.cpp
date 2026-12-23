@@ -177,6 +177,12 @@ Readout GetReadout(const map::MapWidget&     map,
    if (level.has_value())
    {
       readout.value_ = FormatLevel(*view, *level);
+
+      if (const std::string note = view->GetLevelNote(*level); !note.empty())
+      {
+         readout.value_ +=
+            QStringLiteral(" ") + QString::fromStdString(note);
+      }
    }
 
    return readout;

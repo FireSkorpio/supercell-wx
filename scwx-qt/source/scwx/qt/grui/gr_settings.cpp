@@ -70,6 +70,11 @@ public:
       stormTownMinutes_.SetMaximum(kLongestMinutes_);
       stormUpdateKey_.SetDefault("F9");
       distanceKey_.SetDefault("R");
+      precipTypes_.SetDefault(false);
+      precipTypesKey_.SetDefault("T");
+      precipMixColors_.SetDefault("");
+      precipFreezingRainColors_.SetDefault("");
+      precipSnowColors_.SetDefault("");
 
       markersHail_.SetDefault(true);
       markersHailHundredths_.SetDefault(100);
@@ -118,6 +123,12 @@ public:
    settings::SettingsVariable<std::int64_t> stormTownMinutes_ {"storm_town_minutes"};
    settings::SettingsVariable<std::string> stormUpdateKey_ {"storm_update_key"};
    settings::SettingsVariable<std::string> distanceKey_ {"distance_key"};
+   settings::SettingsVariable<bool> precipTypes_ {"precip_types"};
+   settings::SettingsVariable<std::string> precipTypesKey_ {"precip_types_key"};
+   settings::SettingsVariable<std::string> precipMixColors_ {"precip_mix_colors"};
+   settings::SettingsVariable<std::string> precipFreezingRainColors_ {
+      "precip_freezing_rain_colors"};
+   settings::SettingsVariable<std::string> precipSnowColors_ {"precip_snow_colors"};
    settings::SettingsVariable<bool> markersHail_ {"markers_hail"};
    settings::SettingsVariable<std::int64_t> markersHailHundredths_ {"markers_hail_hundredths"};
    settings::SettingsVariable<bool> markersRotation_ {"markers_rotation"};
@@ -155,6 +166,11 @@ GrSettings::GrSettings() :
                       &p->stormTownMinutes_,
                       &p->stormUpdateKey_,
                       &p->distanceKey_,
+                      &p->precipTypes_,
+                      &p->precipTypesKey_,
+                      &p->precipMixColors_,
+                      &p->precipFreezingRainColors_,
+                      &p->precipSnowColors_,
                       &p->markersHail_,
                       &p->markersHailHundredths_,
                       &p->markersRotation_,
@@ -328,6 +344,31 @@ settings::SettingsVariable<std::string>& GrSettings::storm_update_key() const
 settings::SettingsVariable<std::string>& GrSettings::distance_key() const
 {
    return p->distanceKey_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::precip_types() const
+{
+   return p->precipTypes_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::precip_types_key() const
+{
+   return p->precipTypesKey_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::precip_mix_colors() const
+{
+   return p->precipMixColors_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::precip_freezing_rain_colors() const
+{
+   return p->precipFreezingRainColors_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::precip_snow_colors() const
+{
+   return p->precipSnowColors_;
 }
 
 bool GrSettings::Shutdown()

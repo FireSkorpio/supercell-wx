@@ -13,7 +13,9 @@ layout(std140) uniform LayerState
 
 uniform bool uCFPEnabled;
 
-in float dataMoment;
+// FORK: Measured inside of the triangle. Outside of it, a smoothed value could be
+// far off, up to the colors of another precipitation type.
+centroid in float dataMoment;
 in float cfpMoment;
 
 layout (location = 0) out vec4 fragColor;

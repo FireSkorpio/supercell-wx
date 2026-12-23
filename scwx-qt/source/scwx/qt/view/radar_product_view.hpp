@@ -86,6 +86,8 @@ public:
    [[nodiscard]] virtual std::tuple<const void*, std::size_t, std::size_t>
    GetCfpMomentData() const;
 
+   // FORK: What else the level means, such as "snow"
+   [[nodiscard]] virtual std::string GetLevelNote(std::uint16_t level) const;
    [[nodiscard]] virtual std::optional<std::uint16_t>
    GetBinLevel(const common::Coordinate& coordinate) const = 0;
    [[nodiscard]] virtual std::optional<wsr88d::DataLevelCode>

@@ -612,6 +612,12 @@ bool RadarProductLayer::RunMousePicking(
                // Show " TOPPED" suffix for echo tops
                suffix = " TOPPED";
             }
+            else if (const std::string note =
+                        radarProductView->GetLevelNote(binLevel.value());
+                     !note.empty()) // FORK
+            {
+               suffix = " " + note;
+            }
 
             if (units.empty() ||          //
                 units.starts_with("?") || //

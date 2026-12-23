@@ -69,6 +69,11 @@ static QString GetValueToolTip(const std::string& name)
       {"0/-20C",
        "How high the air is at 0 and at -20 degrees Celsius, above sea level. "
        "POSH and MEHS are worked out with it."},
+      {"Type",
+       "Precipitation type at the ground, for the colors of BR. It is from "
+       "NOAA's HRRR forecast model, for this hour. The bar under the map shows "
+       "the colors for rain, sleet or mix, freezing rain and snow, in that "
+       "order."},
       {"Tilt", "How far up the radar looks"},
       {"Max", "Highest value in this scan"},
       {"Min", "Lowest value in this scan"},
@@ -142,7 +147,7 @@ ProductPanel::ProductPanel(QWidget* parent) :
    };
 
    addHeading(tr("INFO"));
-   addValues({"Site", "VST", "Prod", "VCP", "SMV", "0/-20C", "Tilt"});
+   addValues({"Site", "VST", "Prod", "VCP", "SMV", "0/-20C", "Type", "Tilt"});
 
    addHeading(tr("PRODUCT"));
 
@@ -267,6 +272,8 @@ void ProductPanel::Update(map::MapWidget* map)
                               GetSweepTime(*map)) :
          std::nullopt);
 
+   UpdatePrecipTypes(map, active);
+
    const std::optional<float> elevation =
       (map != nullptr) ? map->GetElevation() : std::nullopt;
    set("Tilt",
@@ -364,6 +371,31 @@ void ProductPanel::UpdateFreezingLevel(
          tr("What the radar uses for its own hail numbers.") :
          tr("From the nearest weather balloons.");
    value->setToolTip(MakeToolTip(GetValueToolTip("0/-20C"), source));
+}
+
+void ProductPanel::UpdatePrecipTypes(const map::MapWidget* map,
+                                     const Product*        active)
+{
+   QString text {};
+   if (precipTypes_->enabled() && map != nullptr && active != nullptr &&
+       active->level2_ == common::Level2Product::Reflectivity)
+   {
+      const bool level2 =
+         map->GetRadarProductGroup() == common::RadarProductGroup::Level2;
+      const auto current = level2 ? precipTypes_->Get(GetSweepTime(*map)) :
+                                    std::nullopt;
+      text               = current.has_value() ?
+                              QString::fromStdString(
+                    scwx::util::TimeString(
+                       current->hour_,
+                       scwx::util::time::default_clock_format(),
+                       scwx::util::time::current_time_zone(),
+                       false))
+                                 .section(QLatin1Char {' '}, 1) :
+                    level2 ? tr("not there yet") :
+                              tr("only for L2");
+   }
+   values_.at("Type")->setText(text.isEmpty() ? kEmpty_ : text);
 }
 
 void ProductPanel::UpdateTilts(const std::vector<Tilt>& tilts)

@@ -121,6 +121,20 @@ public:
    [[nodiscard]] settings::SettingsVariable<std::string>&
    distance_key() const;
 
+   // Reflectivity in other colors where snow or ice falls
+   [[nodiscard]] settings::SettingsVariable<bool>&
+   precip_types() const;
+   // Key that turns it on and off. Read at startup.
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   precip_types_key() const;
+   // Color tables (.pal) for it. Empty for the ones that come with the app.
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   precip_mix_colors() const;
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   precip_freezing_rain_colors() const;
+   [[nodiscard]] settings::SettingsVariable<std::string>&
+   precip_snow_colors() const;
+
    bool Shutdown();
 
    static GrSettings& Instance();
