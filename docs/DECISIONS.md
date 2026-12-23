@@ -169,10 +169,11 @@ upstream already uses the site for old warnings. The Weather Service's own site
 only has the text of each bulletin, and only recent ones. Live asks every 2
 minutes. Past events are loaded in 6 hour blocks.
 
-## VIL density, MEHS and POSH are worked out from Level 2
+## Echo tops, VIL, VIL density, MEHS and POSH are worked out from Level 2
 
-`storm/hail.cpp` puts every tilt on a grid of 1 degree by 1 km and works up each
-column:
+`storm/hail.cpp` puts every tilt on a grid of half a degree by 250 m, which is as
+sharp as the low tilts are, and works up each column. All 14 tilts take about 0.2
+seconds, once per scan for all panels.
 
 - VIL: `3.44e-6 * Z^(4/7) * dh`, summed over the column (formula as in NWS Eastern
   Region TA 2005-01). VIL density is that divided by the height of the 18.3 dBZ echo
@@ -186,9 +187,16 @@ column:
 Choices, each checked against the radar's own products for KINX 2024-05-07 02:33Z
 and KTLX 2024-04-28 03:00Z:
 
-- The strongest gate of a cell counts for VIL. The average gave 27% too little.
+- VIL uses the strongest gate within about half a degree and half a kilometer,
+  because the radar uses the strongest one in cells of a degree by a kilometer.
+  With only the gate right above each spot, ours was 15% too low even at its
+  strongest spot in each of the radar's cells.
 - No 56 dBZ limit. The first VIL product had one, but today's (DVL) does not act
-  like it. Over all columns ours is 1.01 times DVL, with a correlation of 0.95.
+  like it. Averaged over the radar's cells, ours is 1.00 (KINX) and 1.05 (KTLX)
+  times DVL in total, with a correlation of 0.94. Where DVL is 30 or more it is
+  0.95 and 0.87.
+- Echo tops use only the gate right above. Against the radar's own (EET, KINX) the
+  average error is 0.5 km for tops above 8 km and 0.9 km for lower ones.
 - Hail uses the strongest average of 3 gates, so that one bad gate does not make
   hail.
 - The threshold for POSH uses the freezing level above sea level. Each radar's NHI
@@ -200,8 +208,8 @@ KTLX):
 
 | | MEHS radar | MEHS ours | POSH radar | POSH ours |
 |---|---|---|---|---|
-| KINX | 0.83 in | 0.99 in | 34% | 39% |
-| KTLX | 0.65 in | 0.73 in | 24% | 23% |
+| KINX | 0.83 in | 0.96 in | 34% | 37% |
+| KTLX | 0.65 in | 0.71 in | 24% | 22% |
 
 ## Freezing levels come from the radar, or from balloons
 
