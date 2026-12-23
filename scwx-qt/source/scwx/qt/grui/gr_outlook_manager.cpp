@@ -284,6 +284,10 @@ void OutlookManager::Impl::Update()
 
 void OutlookManager::Impl::DownloadOutlook()
 {
+   if (!self_->IsLive() && !outlook::HasArchive(self_->GetProduct()))
+   {
+      return;
+   }
    const std::string key = GetOutlookKey();
    if (!Start(key, outlooks_, kOutlookAge_))
    {
@@ -383,14 +387,22 @@ void OutlookManager::Impl::DownloadText()
    else
    {
       const auto shown = self_->GetOutlook();
-      if (shown.outlook_ == nullptr)
+      if (shown.outlook_ == nullptr && shown.state_ != State::OnlyLive)
       {
-         return; // Comes back here when it is there
+         // Comes back here when it is there
+         textKey_.clear();
+         text_.clear();
+         Q_EMIT self_->TextChanged();
+         return;
       }
       time = self_->IsLive() ? scwx::util::time::now() : self_->GetTime();
-      key  = fmt::format("{} {}",
-                        product.textId_,
-                        shown.outlook_->issued_.time_since_epoch().count());
+      // The texts are in the archive also when the map is not
+      const TimePoint version =
+         shown.outlook_ != nullptr ?
+            shown.outlook_->issued_ :
+            TimePoint {std::chrono::floor<std::chrono::hours>(time)};
+      key = fmt::format(
+         "{} {}", product.textId_, version.time_since_epoch().count());
    }
 
    if (key == textKey_)
@@ -429,6 +441,10 @@ void OutlookManager::Impl::DownloadText()
 
 OutlookManager::Shown OutlookManager::GetOutlook() const
 {
+   if (!IsLive() && !outlook::HasArchive(GetProduct()))
+   {
+      return {.state_ = State::OnlyLive};
+   }
    const std::string key = p->GetOutlookKey();
    if (const auto it = p->outlooks_.find(key); it != p->outlooks_.cend())
    {

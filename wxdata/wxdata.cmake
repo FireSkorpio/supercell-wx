@@ -118,11 +118,17 @@ set(HDR_GRIB include/scwx/grib/grib_field.hpp
 set(SRC_GRIB source/scwx/grib/grib_field.cpp
              source/scwx/grib/lambert_grid.cpp)
 set(HDR_OUTLOOK include/scwx/outlook/bulletins.hpp # FORK
+                include/scwx/outlook/climate_outlook.hpp
                 include/scwx/outlook/geo_shapes.hpp
-                include/scwx/outlook/outlook.hpp)
+                include/scwx/outlook/outlook.hpp
+                include/scwx/outlook/rain_outlook.hpp
+                include/scwx/outlook/shapefile.hpp)
 set(SRC_OUTLOOK source/scwx/outlook/bulletins.cpp
+                source/scwx/outlook/climate_outlook.cpp
                 source/scwx/outlook/geo_shapes.cpp
-                source/scwx/outlook/outlook.cpp)
+                source/scwx/outlook/outlook.cpp
+                source/scwx/outlook/rain_outlook.cpp
+                source/scwx/outlook/shapefile.cpp)
 set(HDR_STORM include/scwx/storm/column_scan.hpp
               include/scwx/storm/custom_product.hpp
               include/scwx/storm/custom_scan.hpp

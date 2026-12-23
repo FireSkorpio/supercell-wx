@@ -190,7 +190,8 @@ The first three have no Qt in them and are tested in `test/source/scwx/storm/`.
 
 1. `wxdata/.../outlook/geo_shapes.cpp` reads GeoJSON, `outlook.cpp` the outlooks of SPC and of the archive, and
    `bulletins.cpp` the watches and mesoscale discussions with their texts. No Qt in them. Tested in
-   `test/source/scwx/outlook/`.
+   `test/source/scwx/outlook/`. `rain_outlook.cpp` and `climate_outlook.cpp` read those of WPC and CPC, and
+   `shapefile.cpp` a zipped shapefile, for past rain outlooks.
 2. `grui/gr_outlook_manager.cpp` keeps what belongs to the time on screen. It only downloads while the Outlooks
    tab is open, or the outlines are on for the radar maps.
 3. `grui/gr_outlook_page.cpp` is the tab, with its map in `grui/gr_outlook_map.cpp`.
