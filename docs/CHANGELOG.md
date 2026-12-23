@@ -2,6 +2,26 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Normalized rotation (NROT)
+
+Added:
+
+- NROT on every tilt, from the dealiased Level 2 velocity. It shows how strongly
+  the wind turns, made comparable at all distances from the radar. 1 is
+  significant and 2.5 extreme; positive turns counterclockwise, like most
+  tornadoes. It has its own color table (`res/palettes/fork/NROT.pal`), which can
+  be swapped like any other.
+- It is always dealiased, even with the Dealias button off, because wrapped
+  velocity would look like the strongest rotation.
+
+Limits:
+
+- GR2Analyst does not publish its exact scaling, so our numbers are tuned on past
+  tornadoes and will not match GR's one for one.
+- Nothing is shown within 10 km of the radar, where ground clutter looks like
+  rotation.
+- Ground clutter just beyond 10 km can still show as strong rotation.
+
 ## Storm motion, storm relative velocity and dealiasing
 
 Added:
