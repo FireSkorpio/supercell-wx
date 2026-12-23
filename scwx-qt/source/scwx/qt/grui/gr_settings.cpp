@@ -76,6 +76,10 @@ public:
       precipFreezingRainColors_.SetDefault("");
       precipSnowColors_.SetDefault("");
       customProducts_.SetDefault("");
+      outlookProduct_.SetDefault("spc1cat");
+      outlookBulletins_.SetDefault(true);
+      radarWatches_.SetDefault(false);
+      radarDiscussions_.SetDefault(false);
 
       markersHail_.SetDefault(true);
       markersHailHundredths_.SetDefault(100);
@@ -131,6 +135,10 @@ public:
       "precip_freezing_rain_colors"};
    settings::SettingsVariable<std::string> precipSnowColors_ {"precip_snow_colors"};
    settings::SettingsVariable<std::string> customProducts_ {"custom_products"};
+   settings::SettingsVariable<std::string> outlookProduct_ {"outlook_product"};
+   settings::SettingsVariable<bool> outlookBulletins_ {"outlook_bulletins"};
+   settings::SettingsVariable<bool> radarWatches_ {"radar_watches"};
+   settings::SettingsVariable<bool> radarDiscussions_ {"radar_discussions"};
    settings::SettingsVariable<bool> markersHail_ {"markers_hail"};
    settings::SettingsVariable<std::int64_t> markersHailHundredths_ {"markers_hail_hundredths"};
    settings::SettingsVariable<bool> markersRotation_ {"markers_rotation"};
@@ -174,6 +182,10 @@ GrSettings::GrSettings() :
                       &p->precipFreezingRainColors_,
                       &p->precipSnowColors_,
                       &p->customProducts_,
+                      &p->outlookProduct_,
+                      &p->outlookBulletins_,
+                      &p->radarWatches_,
+                      &p->radarDiscussions_,
                       &p->markersHail_,
                       &p->markersHailHundredths_,
                       &p->markersRotation_,
@@ -372,6 +384,26 @@ settings::SettingsVariable<std::string>& GrSettings::precip_freezing_rain_colors
 settings::SettingsVariable<std::string>& GrSettings::precip_snow_colors() const
 {
    return p->precipSnowColors_;
+}
+
+settings::SettingsVariable<std::string>& GrSettings::outlook_product() const
+{
+   return p->outlookProduct_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::outlook_bulletins() const
+{
+   return p->outlookBulletins_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::radar_watches() const
+{
+   return p->radarWatches_;
+}
+
+settings::SettingsVariable<bool>& GrSettings::radar_discussions() const
+{
+   return p->radarDiscussions_;
 }
 
 settings::SettingsVariable<std::string>& GrSettings::custom_products() const
