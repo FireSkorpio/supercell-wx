@@ -2,6 +2,23 @@
 
 What this fork changes compared with upstream Supercell Wx. Newest first.
 
+## Distance tool
+
+Added:
+
+- Measure distance button in the toolbar, next to the one that moves the map, or
+  the R key. Drag on the map to see how far it is and in which direction. Every
+  panel shows the same line.
+- A click removes the line. Ctrl and dragging still moves the map, and the wheel
+  still zooms. R, Escape or the move button go back to moving the map.
+- Miles or kilometers, like the rest of the app. The key is `distance_key` in the
+  `gr` part of `settings.json`, and an empty one means no key.
+
+Limits:
+
+- While it is on, clicking a storm or chaser on the map does not select it.
+  Picking a point for the Intercept window does work.
+
 ## VIL density, hail size and severe hail chance
 
 Added:
